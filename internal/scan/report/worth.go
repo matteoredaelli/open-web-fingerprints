@@ -147,3 +147,51 @@ func thirdPartyRows(r *scan.Result) []tpRow {
 	}
 	return rows
 }
+
+// extractView is the values one selector found on one page.
+type extractView struct {
+	Selector, Page string
+	Values         []string
+	More           int
+}
+
+// pageSays lists what the first page says about itself, as label and text. All of it is the
+// site's text: the template escapes it like any other value.
+func pageSays(r *scan.Result) []glance {
+	if len(r.Pages) == 0 || r.Pages[0].Facts == nil {
+		return nil
+	}
+	f := r.Pages[0].Facts
+	var out []glance
+	add := func(label, value string) {
+		if value != "" {
+			out = append(out, glance{Label: label, Value: value})
+		}
+	}
+	add("Title", f.Title)
+	add("Description", f.Description)
+	add("Heading (h1)", strings.Join(f.H1, " | "))
+	add("Language", f.Lang)
+	if len(f.Hreflang) > 0 {
+		add("Alternate languages", strings.Join(f.Hreflang, ", "))
+	}
+	add("Canonical", f.Canonical)
+	add("Robots meta", f.RobotsMeta)
+	add("Structured data", strings.Join(f.JSONLDTypes, ", "))
+	if len(f.Feeds) > 0 {
+		add("Feeds", strings.Join(f.Feeds, ", "))
+	}
+	return out
+}
+
+func extractViews(r *scan.Result) []extractView {
+	var out []extractView
+	for _, e := range r.Extracts {
+		more := e.Total - len(e.Values)
+		if more < 0 {
+			more = 0
+		}
+		out = append(out, extractView{Selector: e.Selector, Page: e.Page, Values: e.Values, More: more})
+	}
+	return out
+}

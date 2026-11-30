@@ -130,6 +130,8 @@ type view struct {
 	HeadersFiltered                        bool
 	Checks                                 *checksView
 	Worth                                  []worthItem
+	PageSays                               []glance
+	Extracts                               []extractView
 	ThirdParties                           []tpRow
 	Socials                                []socialView
 	Contacts                               []contactView
@@ -417,6 +419,8 @@ func build(r *scan.Result, opt Options) view {
 		v.Checks = newChecksView(c)
 	}
 	v.Worth = observations(r)
+	v.PageSays = pageSays(r)
+	v.Extracts = extractViews(r)
 	v.ThirdParties = thirdPartyRows(r)
 
 	// People and places.

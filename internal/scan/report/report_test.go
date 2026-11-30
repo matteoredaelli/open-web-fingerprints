@@ -223,3 +223,22 @@ func TestReportWithLifecycleIsDeterministic(t *testing.T) {
 		t.Error("the same result must give the same bytes")
 	}
 }
+
+func TestPageSaysAndExtracted(t *testing.T) {
+	r := sample()
+	if out := render(t, r); strings.Contains(out, "The page says") || strings.Contains(out, `id="extracts"`) {
+		t.Error("no facts and no extracts: no sections")
+	}
+	r.Pages[0].Facts = &scan.PageFacts{Title: "Acme <b>Home</b>", Description: "d", H1: []string{"One", "Two"}, Lang: "it",
+		JSONLDTypes: []string{"Organization"}, H1Count: 2}
+	r.Extracts = []scan.Extract{{Selector: "a.cta::attr(href)", Page: "https://x.example/", Values: []string{"/buy", `"><script>alert(1)</script>`}, Total: 5}}
+	out := render(t, r)
+	for _, want := range []string{"The page says", "Acme &lt;b&gt;Home&lt;/b&gt;", "One | Two", "Organization", `id="extracts"`, "a.cta::attr(href)", "3 more not shown", "/buy"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	if strings.Contains(out, "<b>Home</b>") || strings.Contains(out, "<script>alert(1)") {
+		t.Error("text of the site must be escaped")
+	}
+}

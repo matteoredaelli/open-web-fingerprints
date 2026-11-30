@@ -606,6 +606,34 @@ pages (2026-11-30) one clear case turned up: `vk.com` answers `KPHP/7.4.127924` 
 anchored, read "PHP 7.4". A first component that is not plausibly a major version (`05187`, `20240115`)
 gets no line. Treat the shares as an upper bound until the rules are tested.
 
+## What the page says about itself, and `--extract`
+
+Every page read has `facts`, taken from its HTML with no further request: `title`, `description`,
+`lang`, `canonical`, `robots_meta`, a few Open Graph values (`title`, `type`, `site_name`), the
+`@type` values of JSON-LD blocks, `hreflang` languages, RSS and Atom feeds, the first five `h1`
+and the number of `h1` and `h2`. The text mode prints the title, the first headings and a line of
+the rest; the HTML report has a "The page says" section.
+
+`--extract SELECTOR` (repeatable, at most ten, also in `batch run`) reads what you ask for with a CSS
+selector, on every page read:
+
+```
+owfscan scan https://example.org --extract h1 --extract 'h2::text' \
+  --extract 'a.cta::attr(href)' --extract 'meta[name=keywords]::attr(content)'
+```
+
+The suffixes are those of the `dom` rules of the registry: none or `::text` for the text of the
+elements, `::attr(name)` for an attribute (the raw value, not resolved against the page). A selector
+only reads: nothing is executed, `::prop` (needs a browser) is refused, and one that does not parse
+is an error before any request. A selector that matches nothing on a page is not listed for it. At
+most 50 values of 300 characters are kept per selector and page; `total` says how many elements matched.
+
+**It is the site's text.** Titles and headings are written by whoever runs the site, so they are
+untrusted: they are cut short, have no control characters (an ANSI escape in a title would rewrite
+a terminal), are escaped in the HTML report and must never be treated as markup or as instructions.
+They are site-level data, like contacts: kept in a batch's stored results and **never** in
+`owfscan stats`, which does not read them (a test checks it).
+
 ## Third parties (`third_parties`, `--list`)
 
 Every result lists the **other registrable domains the pages load something from**, read from the HTML

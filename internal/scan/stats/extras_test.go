@@ -214,3 +214,35 @@ func TestLifecycleWorstStatusOfASite(t *testing.T) {
 		t.Errorf("each site counts once, by its worst status: %+v", s.Lifecycle.Statuses)
 	}
 }
+
+func TestStatsNeverCarryPageTextOrExtracts(t *testing.T) {
+	ctx := context.Background()
+	st, err := batch.Open(ctx, filepath.Join(t.TempDir(), "b.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	_, _ = st.Add(ctx, []batch.Site{{Domain: "a.example"}, {Domain: "b.example"}, {Domain: "c.example"}})
+	for _, d := range []string{"a.example", "b.example", "c.example"} {
+		r := scan.Result{
+			SchemaVersion: scan.SchemaVersion, ScannedAt: time.Now(),
+			Pages: []scan.Page{{Status: 200, Facts: &scan.PageFacts{Title: "SECRET-TITLE", Description: "SECRET-DESC", H1: []string{"SECRET-H1"},
+				Canonical: "https://secret-canonical.example/", Feeds: []string{"https://secret-feed.example/f"}}}},
+			Extracts:     []scan.Extract{{Selector: "h1", Page: "https://secret-page.example/", Values: []string{"SECRET-EXTRACT"}, Total: 1}},
+			Technologies: []scan.Technology{ltech("tech_wp", "WordPress", "6.5.0")},
+			Registry:     scan.RegistryRef{ContentSHA256: "sha256:abc"},
+		}
+		b, _ := json.Marshal(r)
+		_ = st.SaveDone(ctx, d, 200, b, time.Now())
+	}
+	s, err := Compute(ctx, st, Options{MinSites: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(s)
+	for _, leak := range []string{"SECRET", "secret-"} {
+		if containsStr(string(b), leak) {
+			t.Errorf("page text leaked into the statistics: %s", leak)
+		}
+	}
+}

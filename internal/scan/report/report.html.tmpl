@@ -135,6 +135,14 @@ footer{margin:56px 0 40px;color:var(--mute);font-size:13px;border-top:1px solid 
   </section>
   {{end}}
 
+  {{if .PageSays}}
+  <section>
+    <h2>The page says</h2>
+    <p class="sub">What the first page says about itself, as the site wrote it.</p>
+    <div class="glance">{{range .PageSays}}<div><small>{{.Label}}</small><strong>{{.Value}}</strong></div>{{end}}</div>
+  </section>
+  {{end}}
+
   {{if .Worth}}
   <section>
     <h2>Worth a look</h2>
@@ -248,6 +256,15 @@ footer{margin:56px 0 40px;color:var(--mute);font-size:13px;border-top:1px solid 
       </div>
       {{end}}
     </div>
+  </section>
+  {{end}}
+
+  {{if .Extracts}}
+  <section id="extracts">
+    <h2>Extracted</h2>
+    <p class="sub">The values the selectors you gave found, page by page. They are the site's text.</p>
+    {{range .Extracts}}<div class="card" style="margin-bottom:12px"><h3 style="margin-top:0"><code>{{.Selector}}</code> <small style="color:var(--mute);font-weight:500">{{.Page}}{{if .More}} · {{.More}} more not shown{{end}}</small></h3>
+      <ul class="list">{{range .Values}}<li class="mono">{{.}}</li>{{end}}</ul></div>{{end}}
   </section>
   {{end}}
 

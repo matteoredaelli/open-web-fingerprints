@@ -95,3 +95,22 @@ func TestPrintThirdParties(t *testing.T) {
 		t.Errorf("verbose lists all:\n%s", out.String())
 	}
 }
+
+func TestPrintFactsAndExtracts(t *testing.T) {
+	var out bytes.Buffer
+	printFacts(&out, nil)
+	printExtracts(&out, &scan.Result{})
+	if out.Len() != 0 {
+		t.Errorf("nothing to say, nothing printed: %q", out.String())
+	}
+	printFacts(&out, &scan.PageFacts{Title: "Acme", H1: []string{"One", "Two"}, Lang: "it", Canonical: "https://a.example/", Hreflang: []string{"en", "it"},
+		JSONLDTypes: []string{"Organization"}, Feeds: []string{"https://a.example/feed"}})
+	printExtracts(&out, &scan.Result{Extracts: []scan.Extract{{Selector: "h2", Page: "https://a.example/", Values: []string{"a", "b"}, Total: 5}}})
+	got := out.String()
+	for _, want := range []string{"title: Acme", "h1: One | Two", "lang it", "canonical https://a.example/", "2 languages", "json-ld Organization", "1 feed(s)",
+		"EXTRACTED (1 selector hits", "h2  [https://a.example/] (+3 more)", "    a", "    b"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+}

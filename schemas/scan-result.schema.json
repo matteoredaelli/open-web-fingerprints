@@ -104,6 +104,12 @@
     "coverage": {
       "$ref": "#/$defs/coverage"
     },
+    "extracts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/extract"
+      }
+    },
     "third_parties": {
       "type": "array",
       "description": "Other registrable domains the pages load resources from or submit a form to, read from the pages' HTML.",
@@ -638,6 +644,9 @@
         },
         "proto": {
           "type": "string"
+        },
+        "facts": {
+          "$ref": "#/$defs/page_facts"
         }
       }
     },
@@ -792,6 +801,100 @@
         },
         "latest": {
           "type": "string"
+        }
+      }
+    },
+    "page_facts": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What a page says about itself, read from its HTML. Text from the site: untrusted, cut short, without control characters.",
+      "required": [
+        "h1_count",
+        "h2_count"
+      ],
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "lang": {
+          "type": "string"
+        },
+        "canonical": {
+          "type": "string"
+        },
+        "robots_meta": {
+          "type": "string"
+        },
+        "open_graph": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "jsonld_types": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "hreflang": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "feeds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "h1": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "h1_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "h2_count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "extract": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The values a CSS selector given with --extract found on one page. Text from the site: untrusted.",
+      "required": [
+        "selector",
+        "page",
+        "values",
+        "total"
+      ],
+      "properties": {
+        "selector": {
+          "type": "string",
+          "minLength": 1
+        },
+        "page": {
+          "type": "string"
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     },

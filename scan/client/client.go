@@ -28,6 +28,7 @@ import (
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/observe"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/scanner"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/thirdparty"
+	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/web"
 	"github.com/matteoredaelli/open-web-fingerprints/scan"
 	"github.com/matteoredaelli/open-web-fingerprints/schemas"
 )
@@ -181,6 +182,11 @@ type Options struct {
 	// has a version and that the file knows. Nothing is fetched. Nil: not asked.
 	Lifecycle *Lifecycle
 
+	// Extract are CSS selectors whose values are read from every page: "h1", "h2::text",
+	// "a.cta::attr(href)" (the suffixes of the registry's dom rules; nothing is executed). At
+	// most ten. The values are text from the site: untrusted. See ValidateSelectors.
+	Extract []string
+
 	// ThirdPartyLists mark the third-party domains with the caller's lists. Nil: the third
 	// parties are listed without marks.
 	ThirdPartyLists *ThirdPartyLists
@@ -232,12 +238,26 @@ func (o Options) internal(reg *Registry) scanner.Options {
 	return io
 }
 
-// Scan scans target (a URL or a host name) with the rules of reg.
+// ValidateSelectors checks the selectors of Options.Extract without scanning, so that a
+// program making many scans can refuse a bad one once.
+func ValidateSelectors(specs []string) error {
+	_, err := web.ParseSelectors(specs)
+	return err
+}
+
+// Scan scans target (a URL or a host name) with the rules of reg. A selector in opt.Extract
+// that does not parse is an error before any request is made.
 func Scan(ctx context.Context, reg *Registry, opt Options, target string) (*scan.Result, error) {
 	if reg == nil {
 		return scanner.Scan(ctx, scanner.Options{}, target) // reports "no registry"
 	}
-	return scanner.Scan(ctx, opt.internal(reg), target)
+	sels, err := web.ParseSelectors(opt.Extract)
+	if err != nil {
+		return nil, fmt.Errorf("client: %w", err)
+	}
+	io := opt.internal(reg)
+	io.Extract = sels
+	return scanner.Scan(ctx, io, target)
 }
 
 // Validate checks a result against the public JSON Schema of scan results.

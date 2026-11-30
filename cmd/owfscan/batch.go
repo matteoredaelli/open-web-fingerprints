@@ -39,7 +39,7 @@ func newBatchCmd() *cobra.Command {
 
 func newBatchRunCmd() *cobra.Command {
 	var db, registry, verifyCache, lifecycleFile string
-	var lists []string
+	var lists, extract []string
 	var workers, limit, depth, maxPages int
 	var rate float64
 	var timeout time.Duration
@@ -110,6 +110,10 @@ func newBatchRunCmd() *cobra.Command {
 					return err
 				}
 			}
+			if err := client.ValidateSelectors(extract); err != nil {
+				return fmt.Errorf("--extract: %w", err)
+			}
+			opt.Extract = extract
 			if len(lists) > 0 {
 				if opt.ThirdPartyLists, err = client.LoadThirdPartyLists(lists); err != nil {
 					return err
@@ -150,6 +154,7 @@ func newBatchRunCmd() *cobra.Command {
 	c.Flags().BoolVar(&noFavicon, "no-favicon", false, "do not fetch the favicon")
 	c.Flags().BoolVar(&doChecks, "checks", false, "also review headers, connection and mail records of each site, and read robots.txt and /.well-known/security.txt (up to two more GETs per site; robots.txt honoured); the statistics then include them")
 	c.Flags().StringVar(&lifecycleFile, "lifecycle", "", "lifecycle file (`owf lifecycle build`): store the support status of each detected version (a lookup; `stats --lifecycle` can also add it later)")
+	c.Flags().StringArrayVar(&extract, "extract", nil, "read the text of the elements a CSS selector matches on every page (repeatable, at most 10), e.g. h1; kept in the stored results, never in the statistics")
 	c.Flags().StringArrayVar(&lists, "list", nil, "mark third-party domains with a list of your own, category=format:path (repeatable); the project ships no list")
 	c.Flags().BoolVar(&quiet, "quiet", false, "do not print each site")
 	return c

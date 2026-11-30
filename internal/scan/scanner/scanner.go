@@ -150,6 +150,8 @@ type Options struct {
 	// Lifecycle, when set, adds the support status of the release line of each detected version
 	// (see package lifecycle). It is a lookup: nothing is fetched.
 	Lifecycle *lifecycle.Document
+	// Extract are the selectors whose values are read from every page (see web.ParseSelectors).
+	Extract []web.Selector
 	// ThirdPartyLists mark the third-party domains found on the pages with the user's lists
 	// (nil: no marks). The third parties themselves are always listed.
 	ThirdPartyLists *thirdparty.Lists
@@ -289,6 +291,8 @@ func Scan(ctx context.Context, opt Options, target string) (*scan.Result, error)
 		if len(opt.DropHeaders) > 0 {
 			pg.Headers, pg.HeadersFiltered = observe.FilterHeaders(pg.Headers, opt.DropHeaders), true
 		}
+		pg.Facts = web.PageFacts(p.HTML, pg.FinalURL)
+		res.Extracts = append(res.Extracts, web.Select(p.HTML, pg.FinalURL, opt.Extract)...)
 		res.Pages = append(res.Pages, pg)
 	}
 	if opt.Checks {

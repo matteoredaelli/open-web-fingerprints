@@ -142,3 +142,38 @@ func TestLoadThirdPartyLists(t *testing.T) {
 		t.Error("two lists with one name must be refused")
 	}
 }
+
+func TestExtractSelectors(t *testing.T) {
+	reg, err := client.ParseRegistry(scantest.RegistryJSON(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := scantest.Site()
+	defer srv.Close()
+	// A selector that does not parse is refused before any request is made.
+	for _, bad := range [][]string{{"h1["}, {""}, {"div::prop(x)"}, {"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"}} {
+		if err := client.ValidateSelectors(bad); err == nil {
+			t.Errorf("%q must be refused", bad)
+		}
+		if _, err := client.Scan(context.Background(), reg, client.Options{AllowPrivate: true, NoFavicon: true, Extract: bad}, srv.URL); err == nil {
+			t.Errorf("scan with %q must fail", bad)
+		}
+	}
+	res, err := client.Scan(context.Background(), reg, client.Options{AllowPrivate: true, NoFavicon: true, Extract: []string{"title", "a::attr(href)"}}, srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Validate(res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Pages[0].Facts == nil || res.Pages[0].Facts.Title != "Acme" {
+		t.Errorf("facts: %+v", res.Pages[0].Facts)
+	}
+	found := map[string]bool{}
+	for _, e := range res.Extracts {
+		found[e.Selector] = true
+	}
+	if !found["title"] || !found["a::attr(href)"] {
+		t.Errorf("extracts: %+v", res.Extracts)
+	}
+}

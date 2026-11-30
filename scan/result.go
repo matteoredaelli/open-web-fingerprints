@@ -71,6 +71,9 @@ type Result struct {
 	// Checks is present only when they were asked for (--checks): observations about the
 	// site and its domain that are not registry fingerprints.
 	Checks *Checks `json:"checks,omitempty"`
+	// Extracts are the values the selectors given with --extract found, page by page; absent when
+	// none was asked for.
+	Extracts []Extract `json:"extracts,omitempty"`
 	// ThirdParties are the other domains the pages load resources from (see ThirdParty); nil when
 	// there are none.
 	ThirdParties []ThirdParty `json:"third_parties,omitempty"`
@@ -107,6 +110,43 @@ type Page struct {
 	// Proto is the protocol of the response (HTTP/1.1, HTTP/2.0); empty when read from a cache
 	// written before it was kept.
 	Proto string `json:"proto,omitempty"`
+	// Facts are what the page says about itself (title, language, ...); nil when it is not HTML.
+	Facts *PageFacts `json:"facts,omitempty"`
+}
+
+// PageFacts are read from the HTML of one page, with no further request. The values are text
+// that the site wrote: treat them as untrusted data, never as markup. They are cut to a short
+// length, and the lists to a few items.
+type PageFacts struct {
+	Title       string `json:"title,omitempty"`
+	Description string `json:"description,omitempty"`
+	// Lang is the lang attribute of the html element.
+	Lang      string `json:"lang,omitempty"`
+	Canonical string `json:"canonical,omitempty"`
+	// RobotsMeta is the content of <meta name="robots">.
+	RobotsMeta string `json:"robots_meta,omitempty"`
+	// OpenGraph holds og:title, og:type and og:site_name, the ones that are set.
+	OpenGraph map[string]string `json:"open_graph,omitempty"`
+	// JSONLDTypes are the @type values found in JSON-LD blocks (Organization, Product, ...).
+	JSONLDTypes []string `json:"jsonld_types,omitempty"`
+	// Hreflang are the languages the page says it has alternates in.
+	Hreflang []string `json:"hreflang,omitempty"`
+	// Feeds are the RSS and Atom feeds the page links to.
+	Feeds []string `json:"feeds,omitempty"`
+	// H1 are the first headings of level 1; H1Count and H2Count count all of them.
+	H1      []string `json:"h1,omitempty"`
+	H1Count int      `json:"h1_count"`
+	H2Count int      `json:"h2_count"`
+}
+
+// Extract is the result of one --extract selector on one page: the values the CSS selector
+// found (the text of the elements, or an attribute). It is text from the site: untrusted.
+type Extract struct {
+	Selector string   `json:"selector"` // as given, for example h1 or a.cta::attr(href)
+	Page     string   `json:"page"`     // the page it was read from
+	Values   []string `json:"values"`
+	// Total is how many elements matched; Values keeps the first few, each cut short.
+	Total int `json:"total"`
 }
 
 // Redirect is one hop of a redirect chain.

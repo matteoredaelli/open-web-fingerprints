@@ -34,7 +34,7 @@ func version() string {
 func newScanCmd() *cobra.Command {
 	n := &netFlags{}
 	var registry, minHealth, verifyCache, lifecycleFile string
-	var lists []string
+	var lists, extract []string
 	var friends, related, useBrowser, active, doChecks bool
 	var tf tldFlags
 	var activeMax, relatedMax int
@@ -77,6 +77,10 @@ func newScanCmd() *cobra.Command {
 					return err
 				}
 			}
+			if err := client.ValidateSelectors(extract); err != nil {
+				return fmt.Errorf("--extract: %w", err)
+			}
+			opt.Extract = extract
 			cfg.Apply(&opt) // the limits without a flag; the flags below override the rest
 			opt.NoFavicon, opt.MinHealth, opt.Version = noFavicon, minHealth, version()
 			opt.Depth, opt.MaxPages, opt.Delay, opt.IgnoreRobots = n.depth, n.maxPages, n.delay, n.ignoreRobots
@@ -135,6 +139,7 @@ func newScanCmd() *cobra.Command {
 	c.Flags().IntVar(&friendsMax, "friends-max", cfg.Friends.Max, "most candidate domains to look at with --friends")
 	c.Flags().StringVar(&verifyCache, "verify-cache", "", "where to remember that a registry file was verified (default: the user cache directory; \"off\" verifies every time)")
 	c.Flags().StringVar(&registry, "registry", os.Getenv("OWFSCAN_REGISTRY"), "registry export to apply (env OWFSCAN_REGISTRY)")
+	c.Flags().StringArrayVar(&extract, "extract", nil, "read the text of the elements a CSS selector matches on every page (repeatable, at most 10), e.g. h1, h2::text, 'a.cta::attr(href)', 'meta[name=keywords]::attr(content)'; a selector only reads, nothing is executed")
 	c.Flags().StringArrayVar(&lists, "list", nil, "mark the third-party domains with a list of your own, category=format:path (repeatable), e.g. tracking=adblock:easyprivacy.txt; formats hosts, domains, adblock; the project ships no list (check the licence of yours)")
 	c.Flags().StringVar(&lifecycleFile, "lifecycle", os.Getenv("OWFSCAN_LIFECYCLE"), "lifecycle file written by `owf lifecycle build` (env OWFSCAN_LIFECYCLE): adds the support status of the release line of each detected version (a lookup; the dates are the maintainers' calendar, not a verdict on the site)")
 	c.Flags().StringVar(&minHealth, "min-health", "", "use only rules at least this healthy: broken (all, default), degraded, unknown, ok")
@@ -164,6 +169,7 @@ func printScan(cmd *cobra.Command, r *scan.Result, verbose bool) {
 	if r.Registry.Notice != "" {
 		fmt.Fprintf(out, "NOTICE: %s\n", r.Registry.Notice)
 	}
+	printFacts(out, p.Facts)
 
 	if len(r.Pages) > 1 {
 		fmt.Fprintln(out, "pages read:")
@@ -202,6 +208,7 @@ func printScan(cmd *cobra.Command, r *scan.Result, verbose bool) {
 	_ = w.Flush()
 	printLifecycle(out, r)
 	printThirdParties(out, r, verbose)
+	printExtracts(out, r)
 
 	fmt.Fprintf(out, "\nLINKS: %d to %d domains", len(r.Links), len(r.Domains))
 	for i, d := range r.Domains {
@@ -465,4 +472,55 @@ func printThirdParties(out io.Writer, r *scan.Result, verbose bool) {
 		fmt.Fprintf(w, "  %s\t%s%s\n", t.Domain, strings.Join(kinds, ", "), extra)
 	}
 	_ = w.Flush()
+}
+
+// printFacts shows what the first page says about itself. The text is the site's: it has no
+// control characters (see web.PageFacts), and nothing here treats it as anything but text.
+func printFacts(out io.Writer, f *scan.PageFacts) {
+	if f == nil {
+		return
+	}
+	if f.Title != "" {
+		fmt.Fprintf(out, "title: %s\n", f.Title)
+	}
+	if len(f.H1) > 0 {
+		fmt.Fprintf(out, "h1: %s\n", strings.Join(f.H1, " | "))
+	}
+	var more []string
+	if f.Lang != "" {
+		more = append(more, "lang "+f.Lang)
+	}
+	if f.Canonical != "" {
+		more = append(more, "canonical "+f.Canonical)
+	}
+	if len(f.Hreflang) > 0 {
+		more = append(more, fmt.Sprintf("%d languages", len(f.Hreflang)))
+	}
+	if len(f.JSONLDTypes) > 0 {
+		more = append(more, "json-ld "+strings.Join(f.JSONLDTypes, ", "))
+	}
+	if len(f.Feeds) > 0 {
+		more = append(more, fmt.Sprintf("%d feed(s)", len(f.Feeds)))
+	}
+	if len(more) > 0 {
+		fmt.Fprintf(out, "page: %s\n", strings.Join(more, "; "))
+	}
+}
+
+// printExtracts lists what the --extract selectors found.
+func printExtracts(out io.Writer, r *scan.Result) {
+	if len(r.Extracts) == 0 {
+		return
+	}
+	fmt.Fprintf(out, "\nEXTRACTED (%d selector hits; the text is the site's)\n", len(r.Extracts))
+	for _, e := range r.Extracts {
+		more := ""
+		if e.Total > len(e.Values) {
+			more = fmt.Sprintf(" (+%d more)", e.Total-len(e.Values))
+		}
+		fmt.Fprintf(out, "  %s  [%s]%s\n", e.Selector, e.Page, more)
+		for _, v := range e.Values {
+			fmt.Fprintf(out, "    %s\n", v)
+		}
+	}
 }
