@@ -273,3 +273,42 @@ func TestCache(t *testing.T) {
 }
 
 func netListen(network, addr string) (net.Listener, error) { return net.Listen(network, addr) }
+
+func TestRevalidation(t *testing.T) {
+	var full, conditional atomic.Int32
+	version := "v1"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		etag := `"` + version + `"`
+		if r.Header.Get("If-None-Match") == etag {
+			conditional.Add(1)
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		full.Add(1)
+		w.Header().Set("ETag", etag)
+		_, _ = w.Write([]byte("body " + version))
+	}))
+	defer srv.Close()
+	now := time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)
+	o := local()
+	o.CacheDir, o.Now = t.TempDir(), func() time.Time { return now }
+	f := New(o)
+	get(t, f, srv.URL)
+
+	// Old, but the server confirms it: no body travels, the cached one is used.
+	now = now.Add(48 * time.Hour)
+	r := get(t, f, srv.URL)
+	if !r.Revalidated || r.Cached || string(r.Body) != "body v1" || full.Load() != 1 || conditional.Load() != 1 || !r.Page().Revalidated {
+		t.Errorf("revalidated=%v cached=%v body=%q full=%d conditional=%d", r.Revalidated, r.Cached, r.Body, full.Load(), conditional.Load())
+	}
+	// The confirmation renews the entry: the next read needs no request.
+	if r := get(t, f, srv.URL); !r.Cached || conditional.Load() != 1 {
+		t.Errorf("the entry must be fresh again: cached=%v", r.Cached)
+	}
+	// Changed on the server: the new body is fetched and stored.
+	version = "v2"
+	now = now.Add(48 * time.Hour)
+	if r := get(t, f, srv.URL); r.Revalidated || string(r.Body) != "body v2" || full.Load() != 2 {
+		t.Errorf("a changed page must be fetched whole: %+v", r)
+	}
+}

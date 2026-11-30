@@ -134,3 +134,12 @@ VAT: GB 123 4567 89. Prices incl. VAT 22%. USt-IdNr. DE123456789</footer>
 		t.Error("nothing to report must be nil")
 	}
 }
+
+func TestAlternates(t *testing.T) {
+	body := `<head><link rel="alternate" hreflang="it" href="/it/"><link rel="alternate" hreflang="EN-gb" href="https://a.com/en/">
+<link rel="alternate" hreflang="x-default" href="/"><link rel="alternate" href="/feed"><link rel="alternate" hreflang="it" href="/it/"></head>`
+	got := Alternates([]byte(body), "https://a.com/")
+	if len(got) != 3 || got[0].Lang != "it" || got[0].URL != "https://a.com/it/" || got[1].Lang != "en-gb" || got[2].Lang != "x-default" {
+		t.Errorf("%+v", got)
+	}
+}

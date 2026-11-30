@@ -77,6 +77,8 @@ type Result struct {
 	// ThirdParties are the other domains the pages load resources from (see ThirdParty); nil when
 	// there are none.
 	ThirdParties []ThirdParty `json:"third_parties,omitempty"`
+	// Crawl is present only when more than the first page was asked for (--depth).
+	Crawl *CrawlReport `json:"crawl,omitempty"`
 	// Identifiers are the analytics, advertising and tag identifiers found on the pages.
 	Identifiers []Identifier `json:"identifiers,omitempty"`
 	// Freshness gathers signs of how recently the site was maintained; nil when there are none.
@@ -122,6 +124,9 @@ type Page struct {
 	Hygiene *Hygiene `json:"hygiene,omitempty"`
 	// Encoding is the content coding of the response (gzip, br...); empty when none or not known.
 	Encoding string `json:"encoding,omitempty"`
+	// Revalidated is true when the server confirmed (304) that a cached copy still held, so the
+	// body is the cached one.
+	Revalidated bool `json:"revalidated,omitempty"`
 }
 
 // PageFacts are read from the HTML of one page, with no further request. The values are text
@@ -213,6 +218,10 @@ type Technology struct {
 	// in a release line it knows. It is the maintainers' support calendar, not a verdict on this
 	// installation: a distribution may keep fixing a line its maintainers have dropped.
 	Lifecycle *Lifecycle `json:"lifecycle,omitempty"`
+	// Pages is on how many of the pages read a rule of the technology matched; present only when
+	// more than one page was read. Compare it with the number of pages: fewer means it is in one
+	// part of the site only.
+	Pages int `json:"pages,omitempty"`
 }
 
 // Lifecycle is the support status of the release line of a detected version, at the time of the

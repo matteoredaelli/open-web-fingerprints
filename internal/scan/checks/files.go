@@ -230,3 +230,62 @@ func Feed(url string, body []byte, now time.Time) *scan.FeedCheck {
 	}
 	return c
 }
+
+// MaxSitemapEntries bounds the addresses read from one sitemap file.
+const MaxSitemapEntries = 50000
+
+// SitemapEntries returns the page addresses of a sitemap and, for a sitemap index, the addresses of
+// the sitemaps it lists. The body may be gzip data. Anything that is not a sitemap gives nothing.
+func SitemapEntries(body []byte) (urls, sitemaps []string) {
+	if len(body) > 2 && body[0] == 0x1f && body[1] == 0x8b {
+		zr, err := gzip.NewReader(bytes.NewReader(body))
+		if err != nil {
+			return nil, nil
+		}
+		b, _ := io.ReadAll(io.LimitReader(zr, maxUnzipped))
+		body = b
+	}
+	d := xml.NewDecoder(bytes.NewReader(body))
+	d.Strict = false
+	root, parent, inLoc := "", "", false
+	for {
+		tok, err := d.Token()
+		if err != nil {
+			break
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			name := strings.ToLower(t.Name.Local)
+			switch {
+			case root == "":
+				if name != "urlset" && name != "sitemapindex" {
+					return nil, nil
+				}
+				root = name
+			case name == "url" || name == "sitemap":
+				parent = name
+			case name == "loc":
+				inLoc = true
+			}
+		case xml.CharData:
+			if inLoc {
+				v := strings.TrimSpace(string(t))
+				switch {
+				case v == "":
+				case parent == "url" && len(urls) < MaxSitemapEntries:
+					urls = append(urls, v)
+				case parent == "sitemap" && len(sitemaps) < 1000:
+					sitemaps = append(sitemaps, v)
+				}
+			}
+		case xml.EndElement:
+			switch strings.ToLower(t.Name.Local) {
+			case "loc":
+				inLoc = false
+			case "url", "sitemap":
+				parent = ""
+			}
+		}
+	}
+	return urls, sitemaps
+}

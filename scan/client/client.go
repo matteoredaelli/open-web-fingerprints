@@ -195,6 +195,14 @@ type Options struct {
 	// name server records of the domain (no HTTP request is added).
 	Checks bool
 
+	// FromSitemap takes part of the crawled pages from the sitemap, spread over the sections of
+	// the site (up to three requests for sitemap files). Needs Depth above 0.
+	FromSitemap bool
+	// Languages also reads the first page's other language versions (hreflang, same site), at most
+	// LanguagesMax of them (0: 10); they count in MaxPages. Needs Depth above 0.
+	Languages    bool
+	LanguagesMax int
+
 	// SiteFiles also reads the sitemap, ads.txt, llms.txt, humans.txt and the first feed (up to
 	// five requests, robots.txt honoured); the result's Checks.Files and Freshness have them.
 	SiteFiles bool
@@ -255,6 +263,7 @@ func (o Options) internal(reg *Registry) scanner.Options {
 		Version: o.Version, Now: o.Now,
 	}
 	io.SiteFiles, io.Delivery, io.Legal = o.SiteFiles, o.Delivery, o.Legal
+	io.FromSitemap, io.Languages, io.LanguagesMax = o.FromSitemap, o.Languages, o.LanguagesMax
 	if o.ASN != nil {
 		io.ASN = o.ASN.d
 	}

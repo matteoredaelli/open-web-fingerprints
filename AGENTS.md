@@ -141,7 +141,7 @@ before claiming value. Prefer sources with different data and clear licences.
 
 `init`, `source list|info|refresh|review`, `import`, `technology list|show|set`,
  `vendor list|show|set`, `fingerprint list|validate|test|lint|correct`, `probe list|review`,
-`conflict list|show|resolve`, `export`, `verify`, `stats`, `lifecycle build` (support dates beside the registry; own schema `lifecycle`; refuses without `--include-unreviewed`; `owfscan scan|batch run|stats --lifecycle` read it: status of the release line of each detected version). `scan|batch run --list category=format:path` marks third-party domains with the user's lists. `scan|batch run --extract SELECTOR` reads CSS-selected text of every page; every page also has `facts` (title, h1, lang, ...): the site's text, untrusted, never in `stats`. Every page also has `hygiene` (counts of images, scripts, forms; facts, no score) and the result has `identifiers` (analytics and tag IDs; `stats` counts kinds, never values) and `freshness`. Opt-in, also on `batch run`: `--site-files`, `--delivery`, `--legal` (VAT numbers: personal data in some cases, off by default), `--asn FILE` (user's database; none shipped). `owfscan diff a.json b.json` (what changed between two results), `owfscan cluster` (sites of a batch linked by shared identifiers or certificate organization: site-level, never in `stats`) and `owfscan batch rules` (how many sites each rule matched: where to look, never a change of health). `owfscan stats` (aggregates of a batch, schema `stats`, no site-level data). `owfscan batch run|status` (list of sites, home only, SQLite, resumable; `internal/scan/batch`). `owfscan report` (HTML, `internal/scan/report`: no script, escaped, deterministic). `owfscan` reads limits from `~/.config/owf/owfscan.toml` (`owfscan config init|show|path`; `internal/scan/config` is the one place for defaults; the file never enables contacts or lifts guards). `owfscan`:
+`conflict list|show|resolve`, `export`, `verify`, `stats`, `lifecycle build` (support dates beside the registry; own schema `lifecycle`; refuses without `--include-unreviewed`; `owfscan scan|batch run|stats --lifecycle` read it: status of the release line of each detected version). `scan|batch run --list category=format:path` marks third-party domains with the user's lists. `scan|batch run --extract SELECTOR` reads CSS-selected text of every page; every page also has `facts` (title, h1, lang, ...): the site's text, untrusted, never in `stats`. Every page also has `hygiene` (counts of images, scripts, forms; facts, no score) and the result has `identifiers` (analytics and tag IDs; `stats` counts kinds, never values) and `freshness`. Opt-in, also on `batch run`: `--site-files`, `--delivery`, `--legal` (VAT numbers: personal data in some cases, off by default), `--asn FILE` (user's database; none shipped). `scan --depth` also gives a `crawl` report (coverage by section, problems, review of the pages read; `--from-sitemap`, `--languages`; slows down on 429/503, stops after three 403/429; `batch run` still reads home pages only) and `technologies[].pages`; with `--cache-dir` stale pages are revalidated (304). `owfscan diff a.json b.json` (what changed between two results), `owfscan cluster` (sites of a batch linked by shared identifiers or certificate organization: site-level, never in `stats`) and `owfscan batch rules` (how many sites each rule matched: where to look, never a change of health). `owfscan stats` (aggregates of a batch, schema `stats`, no site-level data). `owfscan batch run|status` (list of sites, home only, SQLite, resumable; `internal/scan/batch`). `owfscan report` (HTML, `internal/scan/report`: no script, escaped, deterministic). `owfscan` reads limits from `~/.config/owf/owfscan.toml` (`owfscan config init|show|path`; `internal/scan/config` is the one place for defaults; the file never enables contacts or lifts guards). `owfscan`:
 `scan`, `extract`, `links`, `social`, `observe`. `owfscan bot seed|run|status|exclude|filter` (the crawler: own `bot.db`, home pages only, `docs/bot.md`; block lists are the user's choice and none is shipped; `bot run` refuses to start without one unless `--no-filter`; robots.txt is never ignored; no probes; contacts are dropped before saving; the file cannot enable any of that). `refresh` fetches one commit
 with `git` (sparse, pinned by SHA) and imports it; `--dry-run` first.
 
@@ -166,15 +166,18 @@ with `git` (sparse, pinned by SHA) and imports it; `--dry-run` first.
 The maintainer keeps the current to-do list, local state and working preferences in `TODO.md`
 (local, not versioned; read it first if it exists).
 
-Done: model and schema, seven importers, pinned fetch, reconciliation and merges,
+Done: model and schema, nine importers (cdncheck included), pinned fetch, reconciliation and merges,
 vendors from CPE, offline matcher and validation harness (case files and
 upstream examples, with the origin of each piece of evidence), redistribution
-guard.
+guard, the lifecycle dataset, and in the scanner: lifecycle and patch lag, third parties, page facts,
+hygiene, identifiers, site files, delivery checks, ASN lookup, crawl report, diff, cluster, rule-use report.
 
 Open, roughly in order:
 0. Scanner `owfscan` (docs/scan.md): links, domains, social profiles and contacts
    `owfscan scan` works (fetch, observe, engine, links, social, contacts, `--depth`, friend domains, `--browser`,
-   `excludes`/`requires`, `--active` with `owf probe review`). Next: browser on more pages, a reviewed list of related domains.
+   `excludes`/`requires`, `--active` with `owf probe review`). Next: browser on more pages, a reviewed list of related domains,
+   reading script files for version banners (not done: it costs requests, measure first), a first run of the batch tools
+   (`batch rules`, `cluster`) on real data.
 1. More cases: 115 Enthec rules and 2 nuclei groups have test evidence (Recog has
    685 from upstream examples). Next: the remaining popular technologies, nuclei
    groups, and cookie rules whose names look like patterns.

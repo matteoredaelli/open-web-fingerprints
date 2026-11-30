@@ -582,6 +582,9 @@
     "freshness": {
       "$ref": "#/$defs/freshness"
     },
+    "crawl": {
+      "$ref": "#/$defs/crawl_report"
+    },
     "legal": {
       "$ref": "#/$defs/legal"
     }
@@ -665,6 +668,9 @@
         },
         "encoding": {
           "type": "string"
+        },
+        "revalidated": {
+          "type": "boolean"
         }
       }
     },
@@ -828,6 +834,279 @@
         },
         "behind_latest": {
           "type": "boolean"
+        }
+      }
+    },
+    "crawl_report": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What a crawl (--depth) read and left unread, and what the pages read showed as a whole.",
+      "required": [
+        "depth",
+        "max_pages",
+        "read",
+        "known",
+        "not_read",
+        "sections"
+      ],
+      "properties": {
+        "depth": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_pages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "read": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "known": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "not_read": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stopped": {
+          "enum": [
+            "page_limit",
+            "blocked"
+          ]
+        },
+        "throttled": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sitemap": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "urls",
+            "fetches",
+            "sampled"
+          ],
+          "properties": {
+            "urls": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "fetches": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sampled": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "note": {
+              "type": "string"
+            }
+          }
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "read",
+              "known"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "read": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "known": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "problems": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "url",
+              "kind",
+              "status"
+            ],
+            "properties": {
+              "url": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "error",
+                  "redirect_chain"
+                ]
+              },
+              "status": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "hops": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "from": {
+                "type": "string"
+              },
+              "final": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "review": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pages",
+            "no_title",
+            "duplicate_title",
+            "no_description",
+            "duplicate_description",
+            "no_h1",
+            "multiple_h1",
+            "noindex",
+            "canonical_elsewhere",
+            "images_without_alt",
+            "mixed_content",
+            "blank_without_noopener",
+            "password_forms",
+            "headers"
+          ],
+          "properties": {
+            "pages": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "no_title": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "duplicate_title": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "no_description": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "duplicate_description": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "no_h1": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "multiple_h1": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "noindex": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "canonical_elsewhere": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "images_without_alt": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "mixed_content": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "blank_without_noopener": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "password_forms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "headers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "pages"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "pages": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "languages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "lang",
+              "url",
+              "status",
+              "technologies"
+            ],
+            "properties": {
+              "lang": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "status": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "technologies": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "only_here": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "missing": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "identifiers_differ": {
+                "type": "boolean"
+              }
+            }
+          }
         }
       }
     },
@@ -1484,6 +1763,11 @@
           "items": {
             "type": "string"
           }
+        },
+        "pages": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "On how many of the pages read a rule of the technology matched; present only when more than one page was read."
         },
         "same_name": {
           "type": "array",

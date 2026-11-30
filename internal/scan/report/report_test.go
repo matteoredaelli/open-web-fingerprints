@@ -272,3 +272,21 @@ func TestDetailsSections(t *testing.T) {
 		t.Error("text of the site must be escaped")
 	}
 }
+
+func TestCrawlSection(t *testing.T) {
+	r := sample()
+	r.Crawl = &scan.CrawlReport{Depth: 1, MaxPages: 10, Read: 4, Known: 20, NotRead: 16, Stopped: "page_limit",
+		Sections:  []scan.CrawlSection{{Name: "<b>blog</b>", Read: 2, Known: 10}},
+		Problems:  []scan.CrawlProblem{{URL: "https://x.example/missing", Kind: "error", Status: 404}},
+		Review:    &scan.SiteReview{Pages: 3, DuplicateTitle: 2, Headers: []scan.HeaderCoverage{{Name: "strict-transport-security", Pages: 1}}},
+		Languages: []scan.LanguageVersion{{Lang: "it", URL: "https://x.example/it/", Technologies: []string{"PHP"}, OnlyHere: []string{"PHP"}}}}
+	out := render(t, r)
+	for _, want := range []string{"<h2>Crawl</h2>", "4 read of 20 addresses known", "page_limit", "on 1 of 3 pages", "only here: PHP", "error (404)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	if strings.Contains(out, "<b>blog</b>") {
+		t.Error("text of the site must be escaped")
+	}
+}

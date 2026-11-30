@@ -44,6 +44,8 @@ func newScanCmd() *cobra.Command {
 	var noDNS, noFavicon, verbose, allHeaders bool
 	var htmlOut string
 	var ex extraFlags
+	var fromSitemap, languages bool
+	var languagesMax int
 	c := &cobra.Command{
 		Use:   "scan <url>",
 		Short: "Scan a site: technologies with their evidence, links, domains, social profiles, contacts",
@@ -93,6 +95,10 @@ func newScanCmd() *cobra.Command {
 			opt.Related, opt.RelatedMax, opt.RelatedTLDs = related, relatedMax, tlds
 			opt.Active, opt.ActiveMax = active, activeMax
 			opt.Checks = doChecks
+			opt.FromSitemap, opt.Languages, opt.LanguagesMax = fromSitemap, languages, languagesMax
+			if (fromSitemap || languages) && n.depth < 1 {
+				return fmt.Errorf("--from-sitemap and --languages choose pages to read beyond the first: they need --depth 1 or more")
+			}
 			if err := ex.applyTo(&opt); err != nil {
 				return err
 			}
@@ -136,6 +142,9 @@ func newScanCmd() *cobra.Command {
 	c.Flags().IntVar(&relatedMax, "related-max", cfg.Related.Max, "most candidate domains to read with --related")
 	c.Flags().BoolVar(&doChecks, "checks", false, "also review the security headers and cookies of the first page and, with DNS, the mail records of the domain (SPF, DMARC, DKIM, MX, NS; no extra HTTP request; see docs/owfscan.md)")
 	ex.add(c)
+	c.Flags().BoolVar(&fromSitemap, "from-sitemap", false, "take part of the pages of --depth from the sitemap, spread over the sections of the site (up to three requests for sitemap files)")
+	c.Flags().BoolVar(&languages, "languages", false, "also read the other language versions of the first page (hreflang, same site) and compare them with it")
+	c.Flags().IntVar(&languagesMax, "languages-max", 10, "most language versions to read with --languages (they count in --max-pages)")
 	c.Flags().BoolVar(&active, "active", false, "also send the probes a reviewer approved (GET to fixed paths of the site, robots.txt honoured; see `owf probe --help`)")
 	c.Flags().IntVar(&activeMax, "active-max", cfg.Active.Max, "most probe requests to send with --active")
 	c.Flags().BoolVar(&useBrowser, "browser", false, "also open the first page in headless Chrome, to see global variables, XHR calls and the DOM after scripts ran (runs the page's JavaScript; see docs/owfscan.md)")
@@ -191,7 +200,12 @@ func printScan(cmd *cobra.Command, r *scan.Result, verbose bool) {
 	}
 	fmt.Fprintf(out, "\nTECHNOLOGIES (%d)\n", len(r.Technologies))
 	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(w, "NAME\tVERSION\tCONFIDENCE\tBEST HEALTH\tRULES\tSOURCES")
+	multi := len(r.Pages) > 1
+	if multi {
+		fmt.Fprintln(w, "NAME\tVERSION\tCONFIDENCE\tBEST HEALTH\tRULES\tPAGES\tSOURCES")
+	} else {
+		fmt.Fprintln(w, "NAME\tVERSION\tCONFIDENCE\tBEST HEALTH\tRULES\tSOURCES")
+	}
 	for _, t := range r.Technologies {
 		best := "broken"
 		for _, e := range t.Evidence {
@@ -199,7 +213,11 @@ func printScan(cmd *cobra.Command, r *scan.Result, verbose bool) {
 				best = e.Health
 			}
 		}
-		fmt.Fprintf(w, "%s\t%s\t%.2f\t%s\t%d\t%s\n", t.Name, t.Version, t.Confidence, best, len(t.Evidence), strings.Join(t.Sources, ","))
+		if multi {
+			fmt.Fprintf(w, "%s\t%s\t%.2f\t%s\t%d\t%d/%d\t%s\n", t.Name, t.Version, t.Confidence, best, len(t.Evidence), t.Pages, len(r.Pages), strings.Join(t.Sources, ","))
+		} else {
+			fmt.Fprintf(w, "%s\t%s\t%.2f\t%s\t%d\t%s\n", t.Name, t.Version, t.Confidence, best, len(t.Evidence), strings.Join(t.Sources, ","))
+		}
 		if verbose {
 			for _, e := range t.Evidence {
 				g := ""
@@ -212,6 +230,7 @@ func printScan(cmd *cobra.Command, r *scan.Result, verbose bool) {
 	}
 	_ = w.Flush()
 	printLifecycle(out, r)
+	printCrawl(out, r)
 	printThirdParties(out, r, verbose)
 	printPageExtras(out, r)
 	printExtracts(out, r)

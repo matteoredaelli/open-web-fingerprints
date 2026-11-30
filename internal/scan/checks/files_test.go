@@ -70,3 +70,17 @@ func TestFeed(t *testing.T) {
 		t.Error("html is not a feed")
 	}
 }
+
+func TestSitemapEntries(t *testing.T) {
+	urls, maps := SitemapEntries([]byte(sitemapXML))
+	if len(urls) != 2 || urls[1] != "https://a.com/b" || len(maps) != 0 {
+		t.Errorf("%v %v", urls, maps)
+	}
+	urls, maps = SitemapEntries([]byte(`<sitemapindex><sitemap><loc> https://a.com/s1.xml </loc></sitemap><sitemap><loc>https://a.com/s2.xml</loc></sitemap></sitemapindex>`))
+	if len(urls) != 0 || len(maps) != 2 || maps[0] != "https://a.com/s1.xml" {
+		t.Errorf("%v %v", urls, maps)
+	}
+	if u, m := SitemapEntries([]byte(`<html><body><loc>x</loc></body></html>`)); u != nil || m != nil {
+		t.Error("not a sitemap")
+	}
+}

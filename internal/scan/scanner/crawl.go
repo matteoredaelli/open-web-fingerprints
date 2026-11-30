@@ -9,9 +9,11 @@ import (
 	"net/url"
 	"path"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/checks"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/fetch"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/observe"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/robots"
@@ -35,6 +37,13 @@ type CrawlOptions struct {
 	IgnoreRobots bool
 	// MaxDelay caps a robots.txt Crawl-delay (default MaxDelay).
 	MaxDelay time.Duration
+	// FromSitemap reads the sitemap (at most MaxSitemapFetches requests) and takes part of the
+	// pages from it, spread over the sections of the site.
+	FromSitemap bool
+	// Languages reads the first page's other language versions (hreflang) on the same site, at
+	// most LanguagesMax of them (default DefaultMaxLanguages). They count in MaxPages.
+	Languages    bool
+	LanguagesMax int
 }
 
 // Defaults for a crawl.
@@ -43,6 +52,12 @@ const (
 	DefaultDelay    = 500 * time.Millisecond
 	MaxDelay        = 10 * time.Second
 	userAgentToken  = "owfscan"
+	// MaxSitemapFetches bounds the sitemap files read by --from-sitemap (an index and two children).
+	MaxSitemapFetches = 3
+	// DefaultMaxLanguages bounds the language versions read by --languages.
+	DefaultMaxLanguages = 10
+	// blockedStreak is how many answers of 403 or 429 in a row stop the crawl.
+	blockedStreak = 3
 )
 
 // Crawled is what a crawl found: the observation of the first page and of each
@@ -55,6 +70,15 @@ type Crawled struct {
 	// absent or empty: Robots is then "").
 	RobotsFetched bool
 	Warnings      []scan.Warning
+	// SitemapURLs are the addresses listed by the sitemap files read (--from-sitemap), and
+	// Sitemap says what was done with them.
+	SitemapURLs []string
+	Sitemap     *scan.SitemapSample
+	// Alternates maps a page's key to its language, for the pages read as language versions.
+	Alternates map[string]string
+	// Stopped says why the crawl ended early: page_limit or blocked. Throttled counts slowdowns.
+	Stopped   string
+	Throttled int
 }
 
 // Crawl observes a page and, if asked, the pages it links to on the same site, those
@@ -121,6 +145,68 @@ func Crawl(ctx context.Context, opt CrawlOptions, target string) (*Crawled, erro
 	for _, p := range c.Pages {
 		visited[key(mustParse(p.Page.FinalURL))] = true
 	}
+	delayFor := func(h hostRobots) time.Duration {
+		wait := opt.Delay
+		if h.rules != nil && h.rules.CrawlDelay > wait {
+			wait = h.rules.CrawlDelay
+		}
+		return min(wait, maxDelay)
+	}
+	if opt.FromSitemap {
+		c.Sitemap = &scan.SitemapSample{}
+		queue := sitemapsIn(c.Robots)
+		if len(queue) == 0 {
+			queue = append(queue, final.Scheme+"://"+final.Host+sitemapPath)
+		}
+		for len(queue) > 0 && c.Sitemap.Fetches < MaxSitemapFetches && ctx.Err() == nil {
+			raw := queue[0]
+			queue = queue[1:]
+			u := mustParse(raw)
+			if !pageLike(&url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/x"}) || web.RegistrableDomain(u.Hostname()) != site {
+				continue
+			}
+			h := robotsOf(u)
+			if !h.ok || (h.rules != nil && !h.rules.Allowed(raw)) || !sleep(ctx, delayFor(h)) {
+				continue
+			}
+			r, err := f.Get(ctx, raw)
+			c.Sitemap.Fetches++
+			if err != nil || r.Status < 200 || r.Status >= 300 {
+				continue
+			}
+			urls, children := checks.SitemapEntries(r.Body)
+			c.SitemapURLs = append(c.SitemapURLs, urls...)
+			queue = append(queue, children...)
+		}
+		for _, raw := range c.SitemapURLs {
+			if u, err := url.Parse(raw); err == nil && web.RegistrableDomain(u.Hostname()) == site {
+				c.Sitemap.URLs++
+			}
+		}
+		if c.Sitemap.URLs == 0 {
+			c.Sitemap.Note = "no sitemap could be read, or it lists no page of this site; the pages were chosen from links"
+		}
+	}
+	var langFirst []string
+	if opt.Languages {
+		max := opt.LanguagesMax
+		if max <= 0 {
+			max = DefaultMaxLanguages
+		}
+		c.Alternates = map[string]string{}
+		for _, a := range web.Alternates(main.HTML, main.Page.FinalURL) {
+			u := mustParse(a.URL)
+			if a.Lang == "x-default" || len(langFirst) >= max || !pageLike(u) || web.RegistrableDomain(u.Hostname()) != site || visited[key(u)] {
+				continue
+			}
+			if _, dup := c.Alternates[key(u)]; dup {
+				continue
+			}
+			c.Alternates[key(u)] = a.Lang
+			langFirst = append(langFirst, a.URL)
+		}
+	}
+	backoff, blocked := time.Duration(0), 0
 	prev := c.Pages
 	for level := 1; level <= opt.Depth && len(c.Pages) < opt.MaxPages; level++ {
 		var pages []web.Page
@@ -131,6 +217,15 @@ func Crawl(ctx context.Context, opt CrawlOptions, target string) (*Crawled, erro
 		}
 		ex := web.Extract(pages, final.Hostname())
 		cands := selectLinks(ex.Links, site, visited)
+		if level == 1 {
+			if opt.FromSitemap && c.Sitemap != nil {
+				sample := sampleDiverse(c.SitemapURLs, site, opt.MaxPages, visited)
+				c.Sitemap.Sampled = len(sample)
+				cands = interleave(cands, sample)
+			}
+			// The language versions of the first page come before the rest.
+			cands = interleave(langFirst, cands)
+		}
 		var added []*observe.Observed
 		for _, cand := range cands {
 			if len(c.Pages) >= opt.MaxPages || ctx.Err() != nil {
@@ -142,13 +237,7 @@ func Crawl(ctx context.Context, opt CrawlOptions, target string) (*Crawled, erro
 				visited[key(u)] = true
 				continue
 			}
-			wait := opt.Delay
-			if h.rules != nil && h.rules.CrawlDelay > wait {
-				wait = h.rules.CrawlDelay
-			}
-			if wait > maxDelay {
-				wait = maxDelay
-			}
+			wait := max(delayFor(h), backoff)
 			if !sleep(ctx, wait) {
 				break
 			}
@@ -157,6 +246,30 @@ func Crawl(ctx context.Context, opt CrawlOptions, target string) (*Crawled, erro
 			if err != nil {
 				c.Warnings = append(c.Warnings, scan.Warning{Code: "page_failed", Message: err.Error(), Ref: cand})
 				continue
+			}
+			// A site that says "slow down" (429, 503) gets longer pauses, which grow while it
+			// keeps saying so and shrink when it stops; one that refuses (403, 429) several
+			// times in a row is left alone.
+			switch o.Page.Status {
+			case 429, 503:
+				c.Throttled++
+				backoff = min(max(backoff*2, 2*time.Second), maxDelay)
+				if ra, err := strconv.Atoi(strings.TrimSpace(o.Page.Headers["retry-after"])); err == nil && ra > 0 {
+					backoff = min(max(backoff, time.Duration(ra)*time.Second), maxDelay)
+				}
+			default:
+				backoff /= 2
+			}
+			if st := o.Page.Status; st == 403 || st == 429 {
+				blocked++
+			} else {
+				blocked = 0
+			}
+			if blocked >= blockedStreak {
+				c.Stopped = "blocked"
+				c.Warnings = append(c.Warnings, scan.Warning{Code: "crawl_blocked", Message: fmt.Sprintf("the site answered 403 or 429 %d times in a row: the crawl stopped", blockedStreak), Ref: cand})
+				c.Pages = append(c.Pages, o)
+				return c, ctx.Err()
 			}
 			// A redirect can lead to a page already seen or out of the site.
 			fu := mustParse(o.Page.FinalURL)
@@ -174,6 +287,7 @@ func Crawl(ctx context.Context, opt CrawlOptions, target string) (*Crawled, erro
 		prev = added
 	}
 	if n := len(c.Pages); n >= opt.MaxPages {
+		c.Stopped = "page_limit"
 		c.Warnings = append(c.Warnings, scan.Warning{Code: "page_limit",
 			Message: fmt.Sprintf("stopped at %d pages (--max-pages); other candidate pages were not fetched", n)})
 	}

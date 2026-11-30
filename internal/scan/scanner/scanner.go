@@ -135,6 +135,11 @@ type Options struct {
 	Depth, MaxPages int
 	Delay           time.Duration
 	IgnoreRobots    bool
+	// FromSitemap takes part of the crawled pages from the sitemap, spread over the sections of
+	// the site; Languages also reads the first page's other language versions (at most
+	// LanguagesMax). Both need Depth above 0.
+	FromSitemap, Languages bool
+	LanguagesMax           int
 	// Friends looks for friend domains (see FindFriends); FriendsMax bounds how many
 	// other sites are contacted (0: DefaultMaxFriends).
 	Friends bool
@@ -210,6 +215,7 @@ func Scan(ctx context.Context, opt Options, target string) (*scan.Result, error)
 	crawl, err := Crawl(ctx, CrawlOptions{
 		Fetch: opt.Fetch, Resolver: opt.Resolver, NoFavicon: opt.NoFavicon,
 		Depth: opt.Depth, MaxPages: opt.MaxPages, Delay: opt.Delay, IgnoreRobots: opt.IgnoreRobots, MaxDelay: opt.MaxDelay,
+		FromSitemap: opt.FromSitemap, Languages: opt.Languages, LanguagesMax: opt.LanguagesMax,
 	}, target)
 	if err != nil {
 		return nil, err
@@ -288,6 +294,10 @@ func Scan(ctx context.Context, opt Options, target string) (*scan.Result, error)
 		Warnings: append(append([]scan.Warning{}, ex.Warnings...), out.Warnings...),
 	}
 	res.Technologies, res.DomainSignals = splitDomainSignals(res.Technologies)
+	if len(outs) > 1 {
+		countPages(outs, res.Technologies)
+		countPages(outs, res.DomainSignals)
+	}
 	res.ThirdParties = thirdparty.Summarize(res, opt.ThirdPartyLists)
 	redactVolatile(res.Technologies, opt.DropHeaders)
 	if opt.Lifecycle != nil {
@@ -314,6 +324,9 @@ func Scan(ctx context.Context, opt Options, target string) (*scan.Result, error)
 		if t, err := http.ParseTime(lm); err == nil && !t.After(started.Add(48*time.Hour)) {
 			fresh.LastModified = t.UTC().Format(time.RFC3339)
 		}
+	}
+	if opt.Depth > 0 {
+		res.Crawl = buildCrawlReport(opt, crawl, ex.Links, outs, res.Pages, final.Hostname())
 	}
 	if opt.Checks {
 		c, w := runChecks(ctx, opt, crawl, ob, final, res.Target.RegistrableDomain, started)

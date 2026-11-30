@@ -181,3 +181,66 @@ func printSiteChecks(out io.Writer, c *scan.Checks) {
 		fmt.Fprintf(out, "  caching        %s; etag %t, last-modified %t\n", age, d.Cache.ETag, d.Cache.LastModified)
 	}
 }
+
+// printCrawl shows what a crawl read and left unread, and what the pages showed as a whole.
+func printCrawl(out io.Writer, r *scan.Result) {
+	c := r.Crawl
+	if c == nil {
+		return
+	}
+	fmt.Fprintf(out, "\nCRAWL: %d pages read of %d addresses known (%d not read), limit %d pages, depth %d\n", c.Read, c.Known, c.NotRead, c.MaxPages, c.Depth)
+	switch c.Stopped {
+	case "page_limit":
+		fmt.Fprintln(out, "  stopped at the page limit")
+	case "blocked":
+		fmt.Fprintln(out, "  stopped: the site refused several requests in a row (403 or 429)")
+	}
+	if c.Throttled > 0 {
+		fmt.Fprintf(out, "  slowed down %d time(s): the site answered 429 or 503\n", c.Throttled)
+	}
+	if s := c.Sitemap; s != nil {
+		if s.Note != "" {
+			fmt.Fprintf(out, "  sitemap: %s\n", s.Note)
+		} else {
+			fmt.Fprintf(out, "  sitemap: %d addresses of this site, %d chosen as a sample (%d requests)\n", s.URLs, s.Sampled, s.Fetches)
+		}
+	}
+	for i, s := range c.Sections {
+		if i == 12 {
+			fmt.Fprintf(out, "  ... %d more sections\n", len(c.Sections)-12)
+			break
+		}
+		fmt.Fprintf(out, "  %-24s %d read of %d known\n", s.Name, s.Read, s.Known)
+	}
+	for _, p := range c.Problems {
+		extra := ""
+		if p.From != "" {
+			extra = ", linked from " + p.From
+		}
+		fmt.Fprintf(out, "  %s %d (%d redirects) %s%s\n", p.Kind, p.Status, p.Hops, p.URL, extra)
+	}
+	if v := c.Review; v != nil {
+		fmt.Fprintf(out, "  of %d HTML pages: no title %d, duplicate title %d, no description %d, no h1 %d, several h1 %d, noindex %d, canonical elsewhere %d\n",
+			v.Pages, v.NoTitle, v.DuplicateTitle, v.NoDescription, v.NoH1, v.MultipleH1, v.Noindex, v.CanonicalElsewhere)
+		fmt.Fprintf(out, "  images without alt on %d, http resources on %d, target=_blank without noopener on %d, password form on %d\n",
+			v.ImagesWithoutAlt, v.MixedContent, v.BlankNoOpener, v.PasswordForms)
+		var h []string
+		for _, x := range v.Headers {
+			h = append(h, fmt.Sprintf("%s %d", x.Name, x.Pages))
+		}
+		fmt.Fprintf(out, "  pages with each security header: %s\n", strings.Join(h, ", "))
+	}
+	for _, l := range c.Languages {
+		line := fmt.Sprintf("  language %s (%d) %s: %d technologies", l.Lang, l.Status, l.URL, len(l.Technologies))
+		if len(l.OnlyHere) > 0 {
+			line += "; only here: " + strings.Join(l.OnlyHere, ", ")
+		}
+		if len(l.Missing) > 0 {
+			line += "; not here: " + strings.Join(l.Missing, ", ")
+		}
+		if l.IdentifiersDiffer {
+			line += "; other analytics identifiers"
+		}
+		fmt.Fprintln(out, line)
+	}
+}

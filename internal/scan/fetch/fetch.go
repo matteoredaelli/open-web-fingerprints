@@ -86,6 +86,8 @@ type Response struct {
 	// asked for it and decoded it, or the Content-Encoding of an answer to a request that named
 	// its own Accept-Encoding (whose body is then left coded). Empty: none.
 	Encoding string
+	// Revalidated is true when a stale cached copy was confirmed by the server (304) and used.
+	Revalidated bool
 }
 
 // Fetcher fetches pages. It keeps cookies for the duration of a scan, so a
@@ -215,9 +217,15 @@ func (f *Fetcher) get(ctx context.Context, rawURL string, extra http.Header) (*R
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
 		return nil, fmt.Errorf("fetch: %q is not an http(s) URL", rawURL)
 	}
+	var stale *Response
 	if extra == nil {
 		if r := f.fromCache(rawURL); r != nil {
 			return r, nil
+		}
+		// An old copy with a validator can be confirmed with one conditional request: if the
+		// page did not change the server answers 304 with no body.
+		if r := f.staleFromCache(rawURL); r != nil && (r.Header.Get("ETag") != "" || r.Header.Get("Last-Modified") != "") {
+			stale = r
 		}
 	}
 	var chain []scan.Redirect
@@ -243,12 +251,28 @@ func (f *Fetcher) get(ctx context.Context, rawURL string, extra http.Header) (*R
 	for k, v := range extra {
 		req.Header[k] = v
 	}
+	if stale != nil {
+		if v := stale.Header.Get("ETag"); v != "" {
+			req.Header.Set("If-None-Match", v)
+		}
+		if v := stale.Header.Get("Last-Modified"); v != "" {
+			req.Header.Set("If-Modified-Since", v)
+		}
+	}
 	start := f.opt.Now()
 	resp, err := f.client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("fetch %s: %w", rawURL, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusNotModified && stale != nil {
+		// The copy still holds: keep its body and headers, take the chain and the time of this request.
+		stale.Cached, stale.Revalidated = false, true
+		stale.Redirects, stale.FetchedAt, stale.Duration = chain, start.UTC(), f.opt.Now().Sub(start)
+		stale.Proto = resp.Proto
+		f.toCache(stale)
+		return stale, nil
+	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, f.opt.MaxBody+1))
 	if err != nil {
 		return nil, fmt.Errorf("fetch %s: reading the body: %w", rawURL, err)
@@ -296,6 +320,6 @@ func (r *Response) Page() scan.Page {
 	return scan.Page{
 		URL: r.URL, FinalURL: r.FinalURL, Status: r.Status, ContentType: r.ContentType,
 		Bytes: len(r.Body), DurationMS: int(r.Duration.Milliseconds()), Redirects: r.Redirects,
-		Headers: h, Cached: r.Cached, Proto: r.Proto, Encoding: r.Encoding,
+		Headers: h, Cached: r.Cached, Proto: r.Proto, Encoding: r.Encoding, Revalidated: r.Revalidated,
 	}
 }

@@ -33,6 +33,47 @@ func details(r *scan.Result) []detailGroup {
 		}
 		return "no"
 	}
+	if c := r.Crawl; c != nil {
+		rows := []glance{{"Pages", fmt.Sprintf("%d read of %d addresses known (%d not read); limit %d, depth %d", c.Read, c.Known, c.NotRead, c.MaxPages, c.Depth)}}
+		if c.Stopped != "" {
+			rows = append(rows, glance{"Stopped", c.Stopped})
+		}
+		if c.Throttled > 0 {
+			rows = append(rows, glance{"Slowed down", fmt.Sprintf("%d time(s): the site answered 429 or 503", c.Throttled)})
+		}
+		if s := c.Sitemap; s != nil {
+			rows = append(rows, glance{"Sitemap", fmt.Sprintf("%d addresses of this site, %d chosen as a sample %s", s.URLs, s.Sampled, s.Note)})
+		}
+		for i, s := range c.Sections {
+			if i == 12 {
+				break
+			}
+			rows = append(rows, glance{"Section " + s.Name, fmt.Sprintf("%d read of %d known", s.Read, s.Known)})
+		}
+		for _, p := range c.Problems {
+			rows = append(rows, glance{fmt.Sprintf("%s (%d)", p.Kind, p.Status), p.URL})
+		}
+		if v := c.Review; v != nil {
+			rows = append(rows,
+				glance{"Titles", fmt.Sprintf("%d pages without, %d sharing a title with another page; %d without description, %d sharing one", v.NoTitle, v.DuplicateTitle, v.NoDescription, v.DuplicateDescription)},
+				glance{"Headings, indexing", fmt.Sprintf("no h1 on %d, several on %d; noindex on %d; canonical elsewhere on %d (of %d pages)", v.NoH1, v.MultipleH1, v.Noindex, v.CanonicalElsewhere, v.Pages)},
+				glance{"Pages with", fmt.Sprintf("images without alt %d, http resources %d, target=_blank without noopener %d, password form %d", v.ImagesWithoutAlt, v.MixedContent, v.BlankNoOpener, v.PasswordForms)})
+			for _, h := range v.Headers {
+				rows = append(rows, glance{h.Name, fmt.Sprintf("on %d of %d pages", h.Pages, v.Pages)})
+			}
+		}
+		for _, l := range c.Languages {
+			v := fmt.Sprintf("%s: %d technologies", l.URL, len(l.Technologies))
+			if len(l.OnlyHere) > 0 {
+				v += "; only here: " + strings.Join(l.OnlyHere, ", ")
+			}
+			if len(l.Missing) > 0 {
+				v += "; not here: " + strings.Join(l.Missing, ", ")
+			}
+			rows = append(rows, glance{"Language " + l.Lang, v})
+		}
+		add("Crawl", "What the crawl read and left unread, and what the pages read showed as a whole. A crawl reads a few pages: \"none of the pages read\" is not \"none on the site\".", rows)
+	}
 	if len(r.Pages) > 0 {
 		if h := r.Pages[0].Hygiene; h != nil {
 			rows := []glance{

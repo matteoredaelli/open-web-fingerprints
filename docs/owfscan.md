@@ -742,6 +742,34 @@ identifiers by kind, freshness), `delivery` (shares of the sites asked with `--s
   asks for. It is the page as the scanner got it (no JavaScript, nothing loaded) from one machine: to compare lists,
   not to judge a site.
 
+## What a crawl reports (`crawl`, `--from-sitemap`, `--languages`)
+
+With `--depth` the result has a `crawl` object, and each technology says on how many pages a rule of it
+matched (`pages`, shown as `2/9` in the text output): the CMS is on all of them, a widget on one.
+
+- **Coverage.** Pages read, addresses of the site known (links of the pages read and the sitemap), how many
+  were not read, and a table by section (the first part of the path): `blog 2 read of 140 known`. It says how
+  far "not detected" can be trusted. `stopped` says why the crawl ended early: `page_limit`, or `blocked`.
+- **`--from-sitemap`** takes part of the pages from the sitemap (robots.txt `Sitemap:` lines on the same site,
+  else `/sitemap.xml`; an index is followed for two more files, three requests at most; robots.txt honoured).
+  The sample is spread over the sections, largest first, and inside a section over the list, not its first
+  entries; it alternates with the pages the link scoring chose. Needs `--depth 1` or more.
+- **`--languages`** reads the first page's other language versions (`hreflang`, same site only, `--languages-max`,
+  default 10; they count in `--max-pages`) and compares them with it: technologies only there, technologies missing,
+  and whether the analytics identifiers differ.
+- **Problems.** Pages that answered 4xx or 5xx (with a page that links to them) and redirect chains of two or
+  more hops. Only pages the crawl fetched can be reported: it does not check links it did not follow.
+- **Review of the pages read.** Of the 2xx HTML pages: without title, titles and descriptions shared with another
+  page, without or with several `h1`, `noindex`, canonical pointing elsewhere, images without alt, http resources
+  on https, `target=_blank` without noopener, password forms, and for each security header on how many pages it is
+  set (below the number of pages: set on some and not on others). Facts about the pages read, not a verdict on the site.
+- **Politeness.** A 429 or 503 doubles the pause (up to the cap, and `Retry-After` is honoured), and it shrinks when
+  the site recovers; three answers of 403 or 429 in a row stop the crawl with a `crawl_blocked` warning.
+- **Revalidation.** With `--cache-dir`, a cached page older than `--max-age` that has an `ETag` or `Last-Modified` is
+  asked again with `If-None-Match` or `If-Modified-Since`; on 304 the cached body is used (`pages[].revalidated`) and no
+  body travels. `owfscan diff` then shows what changed between two scans. `batch run` keeps to home pages and does not
+  take these flags.
+
 ## Active probes (`--active`)
 
 Some rules need the answer to a request to a fixed path of the site: `/robots.txt`,

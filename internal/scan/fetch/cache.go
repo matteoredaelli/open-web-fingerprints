@@ -40,7 +40,12 @@ func (f *Fetcher) path(rawURL, ext string) string {
 
 // fromCache returns a fresh cached response or nil. A damaged or tampered entry
 // (the body does not match its hash) is ignored and fetched again.
-func (f *Fetcher) fromCache(rawURL string) *Response {
+func (f *Fetcher) fromCache(rawURL string) *Response { return f.readCache(rawURL, false) }
+
+// staleFromCache returns a cached response of any age, to be revalidated with the server.
+func (f *Fetcher) staleFromCache(rawURL string) *Response { return f.readCache(rawURL, true) }
+
+func (f *Fetcher) readCache(rawURL string, anyAge bool) *Response {
 	if f.opt.CacheDir == "" {
 		return nil
 	}
@@ -49,7 +54,7 @@ func (f *Fetcher) fromCache(rawURL string) *Response {
 		return nil
 	}
 	var e cacheEntry
-	if json.Unmarshal(meta, &e) != nil || e.URL != rawURL || f.opt.Now().Sub(e.FetchedAt) > f.opt.MaxAge {
+	if json.Unmarshal(meta, &e) != nil || e.URL != rawURL || (!anyAge && f.opt.Now().Sub(e.FetchedAt) > f.opt.MaxAge) {
 		return nil
 	}
 	body, err := os.ReadFile(f.path(rawURL, ".body")) //nolint:gosec // path built from a hash
