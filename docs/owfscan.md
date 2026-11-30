@@ -588,9 +588,51 @@ the time of the scan. The text output lists them under LIFECYCLE.
   `8.2.7` is in `8.2`; `3.10.1` is not in `3.1`. A name without a version gets nothing.
 - A file built for another registry export is used (technology IDs are stable) and the result has
   the warning `lifecycle_other_registry`.
-- The source is `unreviewed` for redistribution; the result repeats the notice. Not in the HTML
-  report or in `owfscan stats` yet. Not in `batch` or `bot`: they do not take the flag.
+- The source is `unreviewed` for redistribution; the result repeats the notice.
+- Also in the HTML report (a badge on each technology and a line in "Worth a look"), in
+  `batch run --lifecycle` (stored with each result) and in `owfscan stats --lifecycle` (see below).
+  Not in the crawler (`bot`).
 - The Go API: `client.LoadLifecycle(path)` and `Options.Lifecycle`.
+
+### In the statistics
+
+`owfscan stats --lifecycle lifecycle.json` works on results **already stored** in a batch: no site is
+scanned again. It counts the sites whose worst version is `eol`, `security_only` or `supported`, per
+technology and per release line ("PHP 7.4 (eol)"). Each version is judged at the time of its own scan.
+A batch made with `batch run --lifecycle` carries the status in its results and needs no flag.
+
+What it cannot tell: a rule that reads the wrong version gives a wrong line. In a first run on 165 home
+pages (2026-11-30) one clear case turned up: `vk.com` answers `KPHP/7.4.127924` and the PHP rule, not
+anchored, read "PHP 7.4". A first component that is not plausibly a major version (`05187`, `20240115`)
+gets no line. Treat the shares as an upper bound until the rules are tested.
+
+## Third parties (`third_parties`, `--list`)
+
+Every result lists the **other registrable domains the pages load something from**, read from the HTML
+that was already fetched (no request is added): `script`, `frame`, `stylesheet`, `image`, `preload`,
+`preconnect` and `form`. A domain with a script or a frame is marked `active`: it can run code or show
+content in the page; an image or a style sheet cannot. What a script loads later, or what `--browser`
+saw, is not in the list. Each domain carries the detected technologies whose evidence names it (a rule
+that matched a script there), which needs no extra data.
+
+`googleapis.com` is a public suffix, so `fonts.googleapis.com` and `ajax.googleapis.com` are two domains.
+
+**Lists are yours.** `--list category=format:path` (repeatable; formats `hosts`, `domains`, `adblock`;
+categories `adult gambling malware phishing ads tracking other`) marks the domains found on a list you
+downloaded; the first list that has the domain is named. The project ships **no** list, on purpose: the
+well-known category lists carry licences this project cannot pass on (Disconnect's is CC BY-NC-SA 4.0,
+non-commercial and share-alike, incompatible with GPL-3.0-or-later), and choosing a list is a decision of
+whoever runs the scan. Check the licence of yours. A mark says a domain is on a list, not that it does harm.
+
+```
+owfscan scan https://example.org --registry registry.json --list tracking=adblock:easyprivacy.txt
+```
+
+`owfscan stats` aggregates them too (domains most sites load from, those that run code, the technologies
+behind them), also for batches made before this existed: it reads the links stored in each result. A
+domain is named only when at least `--min-sites` sites load from it. `batch run` takes `--list` as well.
+
+
 
 ## Active probes (`--active`)
 

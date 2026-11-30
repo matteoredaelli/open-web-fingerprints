@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/matteoredaelli/open-web-fingerprints/internal/lifecycle"
@@ -26,6 +27,7 @@ import (
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/fetch"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/observe"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/scanner"
+	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/thirdparty"
 	"github.com/matteoredaelli/open-web-fingerprints/scan"
 	"github.com/matteoredaelli/open-web-fingerprints/schemas"
 )
@@ -94,6 +96,34 @@ func ParseLifecycle(b []byte) (*Lifecycle, error) {
 	return &Lifecycle{d}, nil
 }
 
+// ThirdPartyLists are lists of domains the caller chose (an ads or tracking list, in hosts,
+// domains or adblock format) used to mark the third-party domains found on the pages. The project
+// ships none: check the licence of a list before using it.
+type ThirdPartyLists struct{ l *thirdparty.Lists }
+
+// LoadThirdPartyLists reads lists from files. A spec is "category=format:path", for example
+// "tracking=adblock:easyprivacy.txt"; the category is one of adult, gambling, malware, phishing,
+// ads, tracking, other, and the format hosts, domains or adblock. A list is named after its file.
+func LoadThirdPartyLists(specs []string) (*ThirdPartyLists, error) {
+	l := thirdparty.NewLists()
+	for _, spec := range specs {
+		cat, format, path, err := thirdparty.ParseSpec(spec)
+		if err != nil {
+			return nil, err
+		}
+		f, err := os.Open(path) //nolint:gosec // the path is the caller's
+		if err != nil {
+			return nil, err
+		}
+		_, err = l.Add(filepath.Base(path), cat, format, f)
+		_ = f.Close()
+		if err != nil {
+			return nil, fmt.Errorf("list %s: %w", path, err)
+		}
+	}
+	return &ThirdPartyLists{l}, nil
+}
+
 // Options configure a scan. The zero value reads one page, with the defaults of each
 // limit, and does no DNS lookup, crawling, probing or browsing.
 type Options struct {
@@ -151,6 +181,10 @@ type Options struct {
 	// has a version and that the file knows. Nothing is fetched. Nil: not asked.
 	Lifecycle *Lifecycle
 
+	// ThirdPartyLists mark the third-party domains with the caller's lists. Nil: the third
+	// parties are listed without marks.
+	ThirdPartyLists *ThirdPartyLists
+
 	// Browser also opens the first page in headless Chrome (runs the page's JavaScript).
 	Browser            bool
 	BrowserPath        string
@@ -187,6 +221,9 @@ func (o Options) internal(reg *Registry) scanner.Options {
 	}
 	if o.Lifecycle != nil {
 		io.Lifecycle = o.Lifecycle.d
+	}
+	if o.ThirdPartyLists != nil {
+		io.ThirdPartyLists = o.ThirdPartyLists.l
 	}
 	if o.DNS {
 		io.Resolver = observe.SystemResolver{}

@@ -38,7 +38,8 @@ func newBatchCmd() *cobra.Command {
 }
 
 func newBatchRunCmd() *cobra.Command {
-	var db, registry, verifyCache string
+	var db, registry, verifyCache, lifecycleFile string
+	var lists []string
 	var workers, limit, depth, maxPages int
 	var rate float64
 	var timeout time.Duration
@@ -104,6 +105,16 @@ func newBatchRunCmd() *cobra.Command {
 			(&netFlags{timeout: cfg.Fetch.Timeout.D(), maxAge: cfg.Fetch.MaxAge.D(), cacheDir: cfg.Fetch.CacheDir}).applyTo(&opt)
 			opt.DNS = !noDNS
 			opt.Checks = doChecks
+			if lifecycleFile != "" {
+				if opt.Lifecycle, err = client.LoadLifecycle(lifecycleFile); err != nil {
+					return err
+				}
+			}
+			if len(lists) > 0 {
+				if opt.ThirdPartyLists, err = client.LoadThirdPartyLists(lists); err != nil {
+					return err
+				}
+			}
 			scanFn := func(ctx context.Context, target string) (*scan.Result, error) {
 				res, err := client.Scan(ctx, reg, opt, target)
 				if err != nil {
@@ -138,6 +149,8 @@ func newBatchRunCmd() *cobra.Command {
 	c.Flags().BoolVar(&noDNS, "no-dns", false, "do not look up DNS records")
 	c.Flags().BoolVar(&noFavicon, "no-favicon", false, "do not fetch the favicon")
 	c.Flags().BoolVar(&doChecks, "checks", false, "also review headers, connection and mail records of each site, and read robots.txt and /.well-known/security.txt (up to two more GETs per site; robots.txt honoured); the statistics then include them")
+	c.Flags().StringVar(&lifecycleFile, "lifecycle", "", "lifecycle file (`owf lifecycle build`): store the support status of each detected version (a lookup; `stats --lifecycle` can also add it later)")
+	c.Flags().StringArrayVar(&lists, "list", nil, "mark third-party domains with a list of your own, category=format:path (repeatable); the project ships no list")
 	c.Flags().BoolVar(&quiet, "quiet", false, "do not print each site")
 	return c
 }

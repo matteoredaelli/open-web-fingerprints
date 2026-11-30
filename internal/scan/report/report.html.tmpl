@@ -135,6 +135,14 @@ footer{margin:56px 0 40px;color:var(--mute);font-size:13px;border-top:1px solid 
   </section>
   {{end}}
 
+  {{if .Worth}}
+  <section>
+    <h2>Worth a look</h2>
+    <p class="sub">What this scan saw that a support calendar, a common recommendation or your own lists mark. These are facts about the pages and DNS read, not a score and not a verdict on the site.</p>
+    <ul class="list">{{range .Worth}}<li>{{if .Class}}<span class="badge {{.Class}}">{{if eq .Class "bad"}}attention{{else}}check{{end}}</span> {{else}}<span class="badge">note</span> {{end}}{{.Text}}</li>{{end}}</ul>
+  </section>
+  {{end}}
+
   <section>
     <h2>Technologies</h2>
     <p class="sub">What the rules of the registry recognised on the pages read. Each card shows the evidence behind it. The bar is the confidence of the best matching rule, <em>not</em> a probability; most rules have not been tested yet, which the health badge says.</p>
@@ -152,7 +160,7 @@ footer{margin:56px 0 40px;color:var(--mute);font-size:13px;border-top:1px solid 
           <div class="t-head">
             <div class="logo" aria-hidden="true">{{.Initial}}</div>
             <div>
-              <div class="t-name">{{.Name}}{{if .Version}} <small>{{.Version}}</small>{{end}}</div>
+              <div class="t-name">{{.Name}}{{if .Version}} <small>{{.Version}}</small>{{end}}{{if .LCText}} <span class="badge {{.LCClass}}" title="{{.LCTitle}}">{{.LCText}}</span>{{end}}</div>
               {{if .Vendor}}<div class="t-vendor">{{.Vendor}}</div>{{end}}
             </div>
           </div>
@@ -240,6 +248,16 @@ footer{margin:56px 0 40px;color:var(--mute);font-size:13px;border-top:1px solid 
       </div>
       {{end}}
     </div>
+  </section>
+  {{end}}
+
+  {{if .ThirdParties}}
+  <section id="third-parties">
+    <h2>Third parties</h2>
+    <p class="sub">Other domains the pages load something from, read from the HTML: what scripts load later is not here. A script or a frame can run code in the page; an image or a style sheet cannot. Technologies are the detected ones whose evidence names the domain.</p>
+    <div class="card"><table><tr><th>Domain</th><th>Loads</th><th>Technology</th><th>Your lists</th></tr>
+      {{range .ThirdParties}}<tr><td><b>{{.Domain}}</b>{{if .Active}} <span class="badge soon" title="a script or a frame">runs code</span>{{end}}</td><td class="mono">{{.Resources}}</td><td>{{.Technologies}}</td><td>{{.List}}</td></tr>{{end}}
+    </table></div>
   </section>
   {{end}}
 

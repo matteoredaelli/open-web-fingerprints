@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/matteoredaelli/open-web-fingerprints/internal/lifecycle"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/batch"
 	"github.com/matteoredaelli/open-web-fingerprints/scan"
 )
@@ -39,7 +40,10 @@ type Options struct {
 	IncludeGeneric bool
 	// Top bounds the lists (default 30).
 	Top int
-	Now func() time.Time
+	// Lifecycle, when set, gives the support status of the versions found (also for results made
+	// without it). Nil: only what the results already carry.
+	Lifecycle *lifecycle.Document
+	Now       func() time.Time
 }
 
 var securityHeaders = []string{
@@ -95,6 +99,7 @@ func Compute(ctx context.Context, st *batch.Store, opt Options) (*scan.Stats, er
 	pairs := map[[2]string]int{}
 	var perSite []int
 	var ck checksAcc
+	lc, tp := newLifecycleAcc(opt.Lifecycle), newThirdAcc()
 	var covSum float64
 	reached, withCert := 0, 0
 	statusN := map[int]int{}
@@ -196,6 +201,10 @@ func Compute(ctx context.Context, st *batch.Store, opt Options) (*scan.Stats, er
 		if r.Checks != nil {
 			ck.add(r.Checks)
 		}
+		lc.add(&r, func(t scan.Technology) bool {
+			return t.Confidence >= opt.MinConfidence && !excl[strings.ToLower(t.Name)] && (!t.Generic || opt.IncludeGeneric)
+		})
+		tp.add(&r)
 		seen := map[string]bool{}
 		for _, s := range r.Socials {
 			if !seen[s.Platform] {
@@ -327,8 +336,16 @@ func Compute(ctx context.Context, st *batch.Store, opt Options) (*scan.Stats, er
 	}
 	out.Headers = list(hl, 0)
 	out.TLS = scan.StatsTLS{WithCertificate: withCert, DaysLeft: list(days, 1), Issuers: top(list(issuers, opt.MinSites))}
+	if out.TLS.DaysLeft == nil { // the schema wants arrays, not null, when no certificate was read
+		out.TLS.DaysLeft = []scan.StatCount{}
+	}
+	if out.TLS.Issuers == nil {
+		out.TLS.Issuers = []scan.StatCount{}
+	}
 	out.Social = top(list(soc, opt.MinSites))
 	out.Checks = ck.result(opt)
+	out.Lifecycle = lc.result(opt)
+	out.ThirdParties = tp.result(opt)
 	var pl []scan.StatPair
 	for k, n := range pairs {
 		if n >= opt.MinSites {
@@ -379,6 +396,15 @@ func Compute(ctx context.Context, st *batch.Store, opt Options) (*scan.Stats, er
 			"Checks (headers, connection, robots.txt, security.txt, mail records) are passive observations of the home page and the domain's DNS; a missing item is a fact about that answer, not a verdict on the site.",
 			fmt.Sprintf("Header, connection and policy shares are of the %d sites with a header review; mail shares are of the %d sites with a mail exchanger (%d reviewed); DNS providers are of the %d reviewed.", out.Checks.Sites, out.Checks.MailSites, out.Checks.MailReviewed, out.Checks.MailReviewed),
 			"DKIM selectors cannot be listed in DNS: only common names are tried, so the DKIM figure is a lower bound. Providers are recognised from fixed lists of host names; one not in the list is not counted.")
+	}
+	if out.Lifecycle != nil {
+		out.Notes = append(out.Notes,
+			"Lifecycle is the maintainers' support calendar applied to the versions the home pages show, judged at the time of each scan. It is not a measure of how safe a site is: a distribution may keep fixing a line its maintainers dropped, and a site may hide or fake its version.",
+			fmt.Sprintf("Lifecycle shares are of the %d sites with at least one version in a release line the file knows (of %d reached).", out.Lifecycle.Sites, reached))
+	}
+	if out.ThirdParties != nil {
+		out.Notes = append(out.Notes,
+			"Third parties are read from the HTML of the home page: what scripts load later is not counted. A script or frame can run code in the page; an image or a style sheet cannot. A domain is named only when enough sites load from it.")
 	}
 	return out, nil
 }

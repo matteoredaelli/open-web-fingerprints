@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/matteoredaelli/open-web-fingerprints/internal/lifecycle"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/batch"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/stats"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/statspage"
@@ -21,7 +22,7 @@ import (
 )
 
 func newStatsCmd() *cobra.Command {
-	var db, out, exclude, htmlOut, title string
+	var db, out, exclude, htmlOut, title, lifecycleFile string
 	var includeGeneric bool
 	var minConf float64
 	var minSites, top int
@@ -54,7 +55,13 @@ func newStatsCmd() *cobra.Command {
 					ex = append(ex, e)
 				}
 			}
-			s, err := stats.Compute(cmd.Context(), st, stats.Options{MinConfidence: minConf, MinSites: minSites, Exclude: ex, IncludeGeneric: includeGeneric, Top: top})
+			var doc *lifecycle.Document
+			if lifecycleFile != "" {
+				if doc, err = readLifecycle(lifecycleFile); err != nil {
+					return err
+				}
+			}
+			s, err := stats.Compute(cmd.Context(), st, stats.Options{MinConfidence: minConf, MinSites: minSites, Exclude: ex, IncludeGeneric: includeGeneric, Top: top, Lifecycle: doc})
 			if err != nil {
 				return err
 			}
@@ -98,6 +105,7 @@ func newStatsCmd() *cobra.Command {
 	c.Flags().IntVar(&top, "top", 30, "length of the lists")
 	c.Flags().StringVar(&htmlOut, "html", "", "also write a static HTML summary page (no script, aggregates only) to this file")
 	c.Flags().StringVar(&title, "title", "", "title of the HTML page")
+	c.Flags().StringVar(&lifecycleFile, "lifecycle", "", "lifecycle file (`owf lifecycle build`): also count the sites running a release line that is past support, from the versions already stored (no new request)")
 	c.Flags().BoolVar(&asJSON, "json", false, "print the JSON instead of the summary")
 	return c
 }
@@ -132,6 +140,31 @@ func printStats(cmd *cobra.Command, s *scan.Stats) {
 	section("CATEGORIES", s.Categories, 10)
 	section("HEADERS ON THE HOME PAGE", s.Headers, 6)
 	section("CERTIFICATE TIME LEFT", s.TLS.DaysLeft, 5)
+	if l := s.Lifecycle; l != nil {
+		section(fmt.Sprintf("SUPPORT STATUS OF VERSIONS FOUND (%d sites)", l.Sites), l.Statuses, 3)
+		section("RELEASE LINES PAST SUPPORT", l.Lines, 8)
+	}
+	if t := s.ThirdParties; t != nil {
+		fmt.Fprintf(w, "THIRD PARTIES\t%d of %d sites load from another domain, %d a script or frame; median %d domains\n\n", t.WithThirdParties, t.Sites, t.WithActive, t.MedianDomains)
+		section("THIRD-PARTY DOMAINS", t.Domains, 10)
+		section("... THAT CAN RUN CODE (script or frame)", t.ActiveDomains, 10)
+		if len(t.Listed) > 0 {
+			section("ON THE LISTS USED", t.Listed, 8)
+		}
+	}
 	_ = w.Flush()
 	fmt.Fprintf(o, "%d technologies seen on fewer than %d sites are not named\n", s.Other.TechnologiesHidden, s.Filters.MinSites)
+}
+
+// readLifecycle reads a lifecycle file for the statistics, which work on stored results and
+// need the document itself (the scan commands go through scan/client).
+func readLifecycle(path string) (*lifecycle.Document, error) {
+	b, err := os.ReadFile(path) //nolint:gosec // the path is the user's --lifecycle flag
+	if err != nil {
+		return nil, err
+	}
+	if err := schemas.ValidateLifecycle(b); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return lifecycle.Parse(b)
 }

@@ -63,6 +63,29 @@ type view struct {
 	Excluded                        string
 	Notes                           []string
 	Checks                          *checksView
+	Lifecycle                       *lifecycleView
+	Third                           *thirdView
+}
+
+// lifecycleView is the "Support status" part of the page.
+type lifecycleView struct {
+	Source, Revision, Notice string
+	Sites                    int
+	Statuses, Lines          []bar
+	Techs                    []lcRow
+}
+
+type lcRow struct {
+	Name                          string
+	Sites, EOL, SecurityOnly, Sup int
+	EOLPct                        string
+}
+
+// thirdView is the "Third parties" part of the page.
+type thirdView struct {
+	Sites, With, WithActive, Median int
+	Mean, WithPct, ActivePct        string
+	Domains, Active, Techs, Listed  []bar
 }
 
 // checksView is the "Checks" part of the page.
@@ -205,6 +228,30 @@ func build(s *scan.Stats, opt Options) view {
 				OKW: width(float64(h.OK) / n), WeakW: width(float64(h.Weak) / n), MissingW: width(float64(h.Missing) / n)})
 		}
 		v.Checks = cv
+	}
+	if l := s.Lifecycle; l != nil {
+		lv := &lifecycleView{Source: l.Source, Revision: l.Revision, Notice: l.Notice, Sites: l.Sites,
+			Statuses: counts(l.Statuses, 0), Lines: counts(l.Lines, 15)}
+		if len(lv.Revision) > 12 {
+			lv.Revision = lv.Revision[:12]
+		}
+		for i, t := range l.Technologies {
+			if i == 15 {
+				break
+			}
+			lv.Techs = append(lv.Techs, lcRow{Name: t.Name, Sites: t.Sites, EOL: t.EOL, SecurityOnly: t.SecurityOnly, Sup: t.Supported, EOLPct: pct(t.ShareEOL)})
+		}
+		v.Lifecycle = lv
+	}
+	if t := s.ThirdParties; t != nil {
+		den := float64(t.Sites)
+		tv := &thirdView{Sites: t.Sites, With: t.WithThirdParties, WithActive: t.WithActive, Median: t.MedianDomains,
+			Mean: fmt.Sprintf("%.1f", t.MeanDomains), Domains: counts(t.Domains, 15), Active: counts(t.ActiveDomains, 15),
+			Techs: counts(t.Technologies, 15), Listed: counts(t.Listed, 0)}
+		if den > 0 {
+			tv.WithPct, tv.ActivePct = pct(float64(t.WithThirdParties)/den), pct(float64(t.WithActive)/den)
+		}
+		v.Third = tv
 	}
 	return v
 }

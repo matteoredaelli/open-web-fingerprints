@@ -149,3 +149,77 @@ func TestRendersChecks(t *testing.T) {
 		t.Error("no checks, no section")
 	}
 }
+
+func withLifecycleAndThirdParties() *scan.Result {
+	r := sample()
+	r.Technologies[0].Lifecycle = &scan.Lifecycle{Product: "wordpress", Cycle: "6.4", Status: "eol", EOL: "2024-01-01", Latest: "6.4.9"}
+	r.Technologies[1].Version = "1.2"
+	r.Technologies[1].Lifecycle = &scan.Lifecycle{Product: "x", Cycle: "1", Status: "security_only", EOAS: "2025-05-05"}
+	r.ThirdParties = []scan.ThirdParty{
+		{Domain: "cdn.example", Hosts: []string{"img.cdn.example"}, Resources: map[string]int{"image": 4}, Count: 4},
+		{Domain: "tags.example", Hosts: []string{"t.tags.example"}, Resources: map[string]int{"script": 1, "frame": 1}, Count: 2, Active: true,
+			Technologies: []string{"Google Tag Manager"}, Listed: &scan.ListHit{List: "mine.txt", Category: "tracking"}},
+		{Domain: "<b>evil</b>.example", Resources: map[string]int{"script": 1}, Count: 1, Active: true},
+	}
+	r.Host.TLS.NotAfter = r.ScannedAt.Add(10 * 24 * time.Hour)
+	r.Checks = &scan.Checks{
+		Headers: &scan.HeaderChecks{HTTPS: true, Headers: []scan.HeaderCheck{
+			{Name: "strict-transport-security", Status: scan.CheckMissing}, {Name: "content-security-policy", Status: scan.CheckMissing}, {Name: "x-frame-options", Status: scan.CheckOK}}},
+		Mail: &scan.MailChecks{Domain: "x.example", MX: []string{"10 mx.x.example"}, DMARC: &scan.DMARC{Status: scan.CheckMissing}},
+	}
+	return r
+}
+
+func TestWorthALookAndLifecycleBadges(t *testing.T) {
+	out := render(t, withLifecycleAndThirdParties())
+	for _, want := range []string{
+		"Worth a look", "not a score and not a verdict",
+		"WordPress 6.4: release line 6.4 has reached end of life (2024-01-01).",
+		"release line 1 gets security fixes only (active support ended 2025-05-05)",
+		"The certificate has 10 days left.",
+		"1 third-party domains are on your tracking lists: tags.example.",
+		"2 third-party domains can run code",
+		"no Strict-Transport-Security header", "no Content-Security-Policy header", "publishes no DMARC record",
+		`>end of life</span>`, `>security fixes only</span>`, "The maintainers&#39; calendar, not a verdict on this site.",
+	} {
+		if !strings.Contains(out, want) && !strings.Contains(out, strings.ReplaceAll(want, "'", "&#39;")) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	// What is bad comes before what is only worth a note.
+	if strings.Index(out, "has reached end of life") > strings.Index(out, "can run code") {
+		t.Error("attention items must come first")
+	}
+}
+
+func TestThirdPartiesSection(t *testing.T) {
+	out := render(t, withLifecycleAndThirdParties())
+	for _, want := range []string{`id="third-parties"`, "tags.example", "Google Tag Manager", "tracking: mine.txt", "frame 1, script 1", "image 4", "runs code"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	// Code-running domains first.
+	if strings.Index(out, "tags.example</b>") > strings.Index(out, "cdn.example</b>") {
+		t.Error("domains that can run code come first")
+	}
+	// A domain name from a page is data: escaped.
+	if strings.Contains(out, "<b>evil</b>") || !strings.Contains(out, "&lt;b&gt;evil&lt;/b&gt;.example") {
+		t.Error("third-party domain not escaped")
+	}
+	// Without any of it the sections are absent.
+	plain := render(t, sample())
+	for _, absent := range []string{"Worth a look", `id="third-parties"`, "end of life"} {
+		if strings.Contains(plain, absent) {
+			t.Errorf("no data, but the page has %q", absent)
+		}
+	}
+}
+
+func TestReportWithLifecycleIsDeterministic(t *testing.T) {
+	first := render(t, withLifecycleAndThirdParties())
+	second := render(t, withLifecycleAndThirdParties())
+	if first != second {
+		t.Error("the same result must give the same bytes")
+	}
+}

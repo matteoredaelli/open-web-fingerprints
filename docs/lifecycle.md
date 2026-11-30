@@ -79,9 +79,7 @@ Lines that are names (`subscription`, `ubuntu-26.04`) match no version. Status i
 
 ## Not done
 
-- The scanner reads the file only in `scan` (and `client.Options.Lifecycle`). Not in `batch`, the
-  crawler, the HTML report or the statistics.
+- The scanner reads the file in `scan`, `batch run` and `stats`, and the report shows it. Not in the crawler.
 - No `owf source review` entry for endoflife.date: it is not in the importer catalogue.
 - Cycles' extra fields (`supportedPhpVersions`, `codename`, ...) are not read.
-- Tried on one real site (mr70.eu, own): none of its versions is in the file (Hugo is not in
-  endoflife.date), so the positive case is covered by tests on the test site only.
+- A wrong version from a rule gives a wrong line (see `docs/owfscan.md`, "In the statistics").

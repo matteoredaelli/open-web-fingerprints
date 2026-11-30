@@ -38,7 +38,12 @@ type Stats struct {
 	Other      StatsOther    `json:"other"`
 	// Checks is present only when the scans were made with --checks.
 	Checks *StatsChecks `json:"checks,omitempty"`
-	Notes  []string     `json:"notes"`
+	// Lifecycle is present only when a lifecycle file was given (owfscan stats --lifecycle) or the
+	// scans carry one.
+	Lifecycle *StatsLifecycle `json:"lifecycle,omitempty"`
+	// ThirdParties is present when at least one reached site has a resource from another domain.
+	ThirdParties *StatsThirdParties `json:"third_parties,omitempty"`
+	Notes        []string           `json:"notes"`
 }
 
 // StatsSource says which registry the rules came from.
@@ -167,4 +172,58 @@ type StatsCookies struct {
 	NoSecure   int `json:"no_secure"`   // ... at least one without Secure (over https)
 	NoHTTPOnly int `json:"no_httponly"` // ... at least one without HttpOnly
 	NoSameSite int `json:"no_samesite"` // ... at least one without SameSite
+}
+
+// StatsLifecycle says how many sites run a release line that its maintainers no longer fully
+// support. It is the maintainers' calendar applied to the versions the home pages show, judged at
+// the time of each scan: not a measure of how safe a site is (a distribution may keep fixing a
+// line, and a site may hide or fake its version).
+type StatsLifecycle struct {
+	Source          string `json:"source"`
+	Revision        string `json:"revision"`
+	License         string `json:"license"`
+	Redistributable string `json:"redistributable"`
+	Notice          string `json:"notice,omitempty"`
+	// Sites are the reached sites with at least one technology whose detected version is in a
+	// release line of the file: the denominator of Statuses and Lines.
+	Sites int `json:"sites"`
+	// Statuses counts those sites by the worst status among their technologies: eol,
+	// security_only, supported.
+	Statuses []StatCount `json:"statuses"`
+	// Technologies counts, per technology, the sites by status of the version found. Shares
+	// are of the sites with that technology and a known line.
+	Technologies []StatLifecycleTech `json:"technologies"`
+	// Lines are the release lines found past end of life or in security-only support
+	// ("PHP 7.4 (eol)"), on at least min_sites sites.
+	Lines []StatCount `json:"lines"`
+}
+
+// StatLifecycleTech is the status of the versions found of one technology.
+type StatLifecycleTech struct {
+	Name         string  `json:"name"`
+	Sites        int     `json:"sites"`
+	EOL          int     `json:"eol"`
+	SecurityOnly int     `json:"security_only"`
+	Supported    int     `json:"supported"`
+	ShareEOL     float64 `json:"share_eol"`
+}
+
+// StatsThirdParties aggregates the resources the home pages load from other domains. Shares are
+// of the sites reached. A domain is named only when at least min_sites sites load from it. It is
+// read from the HTML, so what scripts load later is not counted.
+type StatsThirdParties struct {
+	Sites            int `json:"sites"`
+	WithThirdParties int `json:"with_third_parties"`
+	// WithActive is the sites with a script or a frame from another domain.
+	WithActive    int     `json:"with_active"`
+	MedianDomains int     `json:"median_domains"`
+	MeanDomains   float64 `json:"mean_domains"`
+	// Domains and ActiveDomains count sites per third-party domain (the second only for scripts and frames).
+	Domains       []StatCount `json:"domains"`
+	ActiveDomains []StatCount `json:"active_domains"`
+	// Technologies counts sites where a third-party domain is attributed to the technology.
+	Technologies []StatCount `json:"technologies"`
+	// Listed counts sites with at least one third-party domain on a list of the category;
+	// present only when lists were used in the scans. The lists are the user's.
+	Listed []StatCount `json:"listed,omitempty"`
 }

@@ -36,6 +36,7 @@ type techView struct {
 	Hue                            template.CSS
 	Width                          template.CSS
 	Categories                     string
+	LCClass, LCText, LCTitle       string // support status of the version, when a lifecycle file was used
 }
 
 type group struct {
@@ -128,6 +129,8 @@ type view struct {
 	SecPresent, SecTotal                   int
 	HeadersFiltered                        bool
 	Checks                                 *checksView
+	Worth                                  []worthItem
+	ThirdParties                           []tpRow
 	Socials                                []socialView
 	Contacts                               []contactView
 	Domains                                []domainBar
@@ -290,6 +293,7 @@ func build(r *scan.Result, opt Options) view {
 			Hue: hueCSS(cat), Categories: strings.Join(t.Categories, ", "), Health: "broken",
 		}
 		tv.Width = widthCSS(tv.Confidence)
+		tv.LCClass, tv.LCText, tv.LCTitle = lifecycleBadge(t.Lifecycle)
 		for _, e := range t.Evidence {
 			if healthRank[e.Health] >= healthRank[tv.Health] {
 				tv.Health = e.Health
@@ -412,6 +416,8 @@ func build(r *scan.Result, opt Options) view {
 	if c := r.Checks; c != nil {
 		v.Checks = newChecksView(c)
 	}
+	v.Worth = observations(r)
+	v.ThirdParties = thirdPartyRows(r)
 
 	// People and places.
 	for _, s := range r.Socials {

@@ -397,6 +397,160 @@
         }
       },
       "description": "Present only when the scans were made with --checks. Each list has its own denominator (sites, mail_sites or mail_reviewed)."
+    },
+    "lifecycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Release lines past end of life or in security-only support among the versions the home pages show; the maintainers' calendar, not a measure of safety.",
+      "required": [
+        "source",
+        "revision",
+        "license",
+        "redistributable",
+        "sites",
+        "statuses",
+        "technologies",
+        "lines"
+      ],
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "license": {
+          "type": "string"
+        },
+        "redistributable": {
+          "enum": [
+            "yes",
+            "no",
+            "unreviewed"
+          ]
+        },
+        "notice": {
+          "type": "string"
+        },
+        "sites": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "statuses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/count"
+          }
+        },
+        "technologies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "sites",
+              "eol",
+              "security_only",
+              "supported",
+              "share_eol"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "sites": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "eol": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "security_only": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "supported": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "share_eol": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          }
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/count"
+          }
+        }
+      }
+    },
+    "third_parties": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Resources the home pages load from other domains, read from the HTML.",
+      "required": [
+        "sites",
+        "with_third_parties",
+        "with_active",
+        "median_domains",
+        "mean_domains",
+        "domains",
+        "active_domains",
+        "technologies"
+      ],
+      "properties": {
+        "sites": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "with_third_parties": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "with_active": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "median_domains": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mean_domains": {
+          "type": "number",
+          "minimum": 0
+        },
+        "domains": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/count"
+          }
+        },
+        "active_domains": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/count"
+          }
+        },
+        "technologies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/count"
+          }
+        },
+        "listed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/count"
+          }
+        }
+      }
     }
   },
   "$defs": {

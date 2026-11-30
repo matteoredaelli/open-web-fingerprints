@@ -70,9 +70,12 @@ type Result struct {
 	Browser *Browser `json:"browser,omitempty"`
 	// Checks is present only when they were asked for (--checks): observations about the
 	// site and its domain that are not registry fingerprints.
-	Checks   *Checks     `json:"checks,omitempty"`
-	Coverage Coverage    `json:"coverage"`
-	Registry RegistryRef `json:"registry"`
+	Checks *Checks `json:"checks,omitempty"`
+	// ThirdParties are the other domains the pages load resources from (see ThirdParty); nil when
+	// there are none.
+	ThirdParties []ThirdParty `json:"third_parties,omitempty"`
+	Coverage     Coverage     `json:"coverage"`
+	Registry     RegistryRef  `json:"registry"`
 	// LifecycleSource is present only when a lifecycle file was given (--lifecycle).
 	LifecycleSource *LifecycleRef `json:"lifecycle_source,omitempty"`
 	Warnings        []Warning     `json:"warnings"`
@@ -212,6 +215,35 @@ type Link struct {
 	Internal bool   `json:"internal"` // same registrable domain as the target
 	Domain   string `json:"domain"`   // registrable domain of the link
 	FoundIn  string `json:"found_in"` // URL of the page
+}
+
+// ThirdParty is a registrable domain other than the site's own that the pages load something
+// from, or send a form to. It is read from the pages' HTML, so what a script loads later is not
+// in it (the browser's requests are not either). It says what the page asks for, not what the
+// third party does with it.
+type ThirdParty struct {
+	Domain string `json:"domain"`
+	// Hosts are the host names seen under the domain.
+	Hosts []string `json:"hosts"`
+	// Resources counts distinct URLs by kind: script, frame, stylesheet, image, preload,
+	// preconnect (a hint that the page will talk to it) and form (the page submits to it).
+	Resources map[string]int `json:"resources"`
+	Count     int            `json:"count"`
+	// Active is true when a script or a frame comes from it: it can run code or show content
+	// in the page. An image or a style sheet cannot.
+	Active bool `json:"active"`
+	// Technologies are the detected technologies whose evidence names the domain. The evidence
+	// keeps only a short part of what matched, so some attributions are missing.
+	Technologies []string `json:"technologies,omitempty"`
+	// Listed is the first list the domain is on, when lists were given (--list). The lists are
+	// the user's; the project ships none.
+	Listed *ListHit `json:"listed,omitempty"`
+}
+
+// ListHit is a list that has a domain on it.
+type ListHit struct {
+	List     string `json:"list"`
+	Category string `json:"category"`
 }
 
 // Domain summarises the links that point to one registrable domain.

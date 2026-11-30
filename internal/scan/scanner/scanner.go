@@ -27,6 +27,7 @@ import (
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/engine"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/fetch"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/observe"
+	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/thirdparty"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/web"
 	"github.com/matteoredaelli/open-web-fingerprints/scan"
 	"github.com/matteoredaelli/open-web-fingerprints/schemas"
@@ -149,6 +150,9 @@ type Options struct {
 	// Lifecycle, when set, adds the support status of the release line of each detected version
 	// (see package lifecycle). It is a lookup: nothing is fetched.
 	Lifecycle *lifecycle.Document
+	// ThirdPartyLists mark the third-party domains found on the pages with the user's lists
+	// (nil: no marks). The third parties themselves are always listed.
+	ThirdPartyLists *thirdparty.Lists
 	// Zone, with Checks and Resolver, adds the CAA and DNSSEC records (nil: not asked).
 	Zone checks.Zone
 	// Browser also opens the first page in headless Chrome (see package browser).
@@ -270,6 +274,7 @@ func Scan(ctx context.Context, opt Options, target string) (*scan.Result, error)
 		Warnings: append(append([]scan.Warning{}, ex.Warnings...), out.Warnings...),
 	}
 	res.Technologies, res.DomainSignals = splitDomainSignals(res.Technologies)
+	res.ThirdParties = thirdparty.Summarize(res, opt.ThirdPartyLists)
 	redactVolatile(res.Technologies, opt.DropHeaders)
 	if opt.Lifecycle != nil {
 		res.LifecycleSource, res.Warnings = applyLifecycle(opt.Lifecycle, res.Technologies, res.Registry.ContentSHA256, started, res.Warnings)

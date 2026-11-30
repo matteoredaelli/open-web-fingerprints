@@ -109,3 +109,35 @@ func TestRendersChecks(t *testing.T) {
 		t.Error("escaping")
 	}
 }
+
+func TestRendersLifecycleAndThirdParties(t *testing.T) {
+	s := sample()
+	out := render(t, s)
+	if strings.Contains(out, "Support status of the versions found") || strings.Contains(out, "<h2>Third parties</h2>") {
+		t.Error("no data, no section")
+	}
+	s.Lifecycle = &scan.StatsLifecycle{Source: "endoflife-date", Revision: "601e296789afdd2110b87cdcc32ae86acd9d41a6", License: "MIT",
+		Redistributable: "unreviewed", Notice: "internal use only", Sites: 40,
+		Statuses:     []scan.StatCount{{Name: "eol", Sites: 10, Share: 0.25}, {Name: "supported", Sites: 30, Share: 0.75}},
+		Technologies: []scan.StatLifecycleTech{{Name: "PHP <i>", Sites: 30, EOL: 9, SecurityOnly: 3, Supported: 18, ShareEOL: 0.3}},
+		Lines:        []scan.StatCount{{Name: "PHP 7.4 (eol)", Sites: 8, Share: 0.2}},
+	}
+	s.ThirdParties = &scan.StatsThirdParties{Sites: 50, WithThirdParties: 45, WithActive: 40, MedianDomains: 7, MeanDomains: 8.46,
+		Domains:       []scan.StatCount{{Name: "googleapis.com", Sites: 30, Share: 0.6}},
+		ActiveDomains: []scan.StatCount{{Name: "googletagmanager.com", Sites: 25, Share: 0.5}},
+		Technologies:  []scan.StatCount{{Name: "Google Tag Manager", Sites: 25, Share: 0.5}},
+		Listed:        []scan.StatCount{{Name: "tracking", Sites: 20, Share: 0.4}},
+	}
+	out = render(t, s)
+	for _, want := range []string{
+		"Support status of the versions found", "601e296789af", "PHP 7.4 (eol)", "PHP &lt;i&gt;", "30.0%", "Not a measure of how safe",
+		"<h2>Third parties</h2>", "googletagmanager.com", "45 of 50 sites (90.0%)", "median 7 domains, mean 8.5", "On the lists used", "not that it does harm",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	if strings.Contains(out, "<i>") || strings.Contains(out, "<script") {
+		t.Error("escaping")
+	}
+}

@@ -242,6 +242,8 @@ func TestAssess(t *testing.T) {
 		{"tech_4", "subscription", false, "", ""},
 		{"tech_9", "1.0", false, "", ""},
 		{"tech_1", "latest", false, "", ""},
+		{"tech_1", "05187", false, "", ""},    // a hash read as a version
+		{"tech_1", "20240115", false, "", ""}, // a build date
 		{"tech_1", "", false, "", ""},
 	}
 	for _, c := range cases {

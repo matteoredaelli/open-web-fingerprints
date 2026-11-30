@@ -79,6 +79,7 @@ internal/repository         interface; memory/ and sqlite/ (goose migrations)
 internal/validator          semantic checks of records
 internal/matcher            offline rule evaluation (rules and groups)
 internal/scan/web           links, domains, social profiles, contacts from HTML
+internal/scan/thirdparty    other domains the pages load resources from (`third_parties`); marks them with the user's lists; the project ships none (category lists carry NC/SA licences)
 internal/scan/fetch         guarded HTTP fetch with redirects, limits, disk cache
 internal/scan/observe       page -> matcher observation (favicon hashes, DNS, TLS)
 internal/scan/engine        applies a registry to an observation; coverage
@@ -136,7 +137,7 @@ before claiming value. Prefer sources with different data and clear licences.
 
 `init`, `source list|info|refresh|review`, `import`, `technology list|show|set`,
  `vendor list|show|set`, `fingerprint list|validate|test|lint|correct`, `probe list|review`,
-`conflict list|show|resolve`, `export`, `verify`, `stats`, `lifecycle build` (support dates beside the registry; own schema `lifecycle`; refuses without `--include-unreviewed`; `owfscan scan --lifecycle` reads it: status of the release line of each detected version). `owfscan stats` (aggregates of a batch, schema `stats`, no site-level data). `owfscan batch run|status` (list of sites, home only, SQLite, resumable; `internal/scan/batch`). `owfscan report` (HTML, `internal/scan/report`: no script, escaped, deterministic). `owfscan` reads limits from `~/.config/owf/owfscan.toml` (`owfscan config init|show|path`; `internal/scan/config` is the one place for defaults; the file never enables contacts or lifts guards). `owfscan`:
+`conflict list|show|resolve`, `export`, `verify`, `stats`, `lifecycle build` (support dates beside the registry; own schema `lifecycle`; refuses without `--include-unreviewed`; `owfscan scan|batch run|stats --lifecycle` read it: status of the release line of each detected version). `scan|batch run --list category=format:path` marks third-party domains with the user's lists. `owfscan stats` (aggregates of a batch, schema `stats`, no site-level data). `owfscan batch run|status` (list of sites, home only, SQLite, resumable; `internal/scan/batch`). `owfscan report` (HTML, `internal/scan/report`: no script, escaped, deterministic). `owfscan` reads limits from `~/.config/owf/owfscan.toml` (`owfscan config init|show|path`; `internal/scan/config` is the one place for defaults; the file never enables contacts or lifts guards). `owfscan`:
 `scan`, `extract`, `links`, `social`, `observe`. `owfscan bot seed|run|status|exclude|filter` (the crawler: own `bot.db`, home pages only, `docs/bot.md`; block lists are the user's choice and none is shipped; `bot run` refuses to start without one unless `--no-filter`; robots.txt is never ignored; no probes; contacts are dropped before saving; the file cannot enable any of that). `refresh` fetches one commit
 with `git` (sparse, pinned by SHA) and imports it; `--dry-run` first.
 

@@ -34,6 +34,7 @@ func version() string {
 func newScanCmd() *cobra.Command {
 	n := &netFlags{}
 	var registry, minHealth, verifyCache, lifecycleFile string
+	var lists []string
 	var friends, related, useBrowser, active, doChecks bool
 	var tf tldFlags
 	var activeMax, relatedMax int
@@ -68,6 +69,11 @@ func newScanCmd() *cobra.Command {
 			var opt client.Options
 			if lifecycleFile != "" {
 				if opt.Lifecycle, err = client.LoadLifecycle(lifecycleFile); err != nil {
+					return err
+				}
+			}
+			if len(lists) > 0 {
+				if opt.ThirdPartyLists, err = client.LoadThirdPartyLists(lists); err != nil {
 					return err
 				}
 			}
@@ -129,6 +135,7 @@ func newScanCmd() *cobra.Command {
 	c.Flags().IntVar(&friendsMax, "friends-max", cfg.Friends.Max, "most candidate domains to look at with --friends")
 	c.Flags().StringVar(&verifyCache, "verify-cache", "", "where to remember that a registry file was verified (default: the user cache directory; \"off\" verifies every time)")
 	c.Flags().StringVar(&registry, "registry", os.Getenv("OWFSCAN_REGISTRY"), "registry export to apply (env OWFSCAN_REGISTRY)")
+	c.Flags().StringArrayVar(&lists, "list", nil, "mark the third-party domains with a list of your own, category=format:path (repeatable), e.g. tracking=adblock:easyprivacy.txt; formats hosts, domains, adblock; the project ships no list (check the licence of yours)")
 	c.Flags().StringVar(&lifecycleFile, "lifecycle", os.Getenv("OWFSCAN_LIFECYCLE"), "lifecycle file written by `owf lifecycle build` (env OWFSCAN_LIFECYCLE): adds the support status of the release line of each detected version (a lookup; the dates are the maintainers' calendar, not a verdict on the site)")
 	c.Flags().StringVar(&minHealth, "min-health", "", "use only rules at least this healthy: broken (all, default), degraded, unknown, ok")
 	c.Flags().BoolVar(&noDNS, "no-dns", false, "do not look up DNS records")
@@ -194,6 +201,7 @@ func printScan(cmd *cobra.Command, r *scan.Result, verbose bool) {
 	}
 	_ = w.Flush()
 	printLifecycle(out, r)
+	printThirdParties(out, r, verbose)
 
 	fmt.Fprintf(out, "\nLINKS: %d to %d domains", len(r.Links), len(r.Domains))
 	for i, d := range r.Domains {
@@ -419,4 +427,42 @@ func lifecycleText(l *scan.Lifecycle) string {
 		return "supported until " + l.EOL
 	}
 	return "supported"
+}
+
+// printThirdParties lists the other domains the pages load resources from, those that can run
+// code in the page first. All of them with --verbose, otherwise the first ten.
+func printThirdParties(out io.Writer, r *scan.Result, verbose bool) {
+	if len(r.ThirdParties) == 0 {
+		return
+	}
+	active := 0
+	for _, t := range r.ThirdParties {
+		if t.Active {
+			active++
+		}
+	}
+	fmt.Fprintf(out, "\nTHIRD PARTIES (%d domains, %d can run code in the page: script or frame; read from the HTML)\n", len(r.ThirdParties), active)
+	tps := append([]scan.ThirdParty(nil), r.ThirdParties...)
+	sort.SliceStable(tps, func(i, j int) bool { return tps[i].Active && !tps[j].Active })
+	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
+	for i, t := range tps {
+		if i >= 10 && !verbose {
+			fmt.Fprintf(w, "  ... %d more (--verbose lists all)\n", len(tps)-i)
+			break
+		}
+		kinds := make([]string, 0, len(t.Resources))
+		for k, n := range t.Resources {
+			kinds = append(kinds, fmt.Sprintf("%s %d", k, n))
+		}
+		sort.Strings(kinds)
+		extra := ""
+		if len(t.Technologies) > 0 {
+			extra += "  " + strings.Join(t.Technologies, ", ")
+		}
+		if t.Listed != nil {
+			extra += fmt.Sprintf("  [%s: %s]", t.Listed.Category, t.Listed.List)
+		}
+		fmt.Fprintf(w, "  %s\t%s%s\n", t.Domain, strings.Join(kinds, ", "), extra)
+	}
+	_ = w.Flush()
 }

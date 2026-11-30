@@ -206,13 +206,20 @@ func (c *DocCycle) assess(product string, now time.Time) Assessment {
 
 var versionRE = regexp.MustCompile(`^[vV]?(\d+(?:\.\d+)*)`)
 
-// versionParts returns the numeric components of the start of a version.
+// versionParts returns the numeric components of the start of a version. A first
+// component that is not plausibly a major version is refused: rules sometimes read a hash or
+// a build number ("05187", "20240115") where a version should be, and a lifecycle for that
+// would be a claim about nothing.
 func versionParts(v string) ([]string, bool) {
 	m := versionRE.FindStringSubmatch(strings.TrimSpace(v))
 	if m == nil {
 		return nil, false
 	}
-	return strings.Split(m[1], "."), true
+	parts := strings.Split(m[1], ".")
+	if first := parts[0]; len(first) > 4 || (len(first) > 1 && first[0] == '0') {
+		return nil, false
+	}
+	return parts, true
 }
 
 func equalParts(a, b []string) bool {

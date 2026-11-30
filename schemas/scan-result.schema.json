@@ -104,6 +104,13 @@
     "coverage": {
       "$ref": "#/$defs/coverage"
     },
+    "third_parties": {
+      "type": "array",
+      "description": "Other registrable domains the pages load resources from or submit a form to, read from the pages' HTML.",
+      "items": {
+        "$ref": "#/$defs/third_party"
+      }
+    },
     "lifecycle_source": {
       "type": "object",
       "description": "Where the lifecycle dates come from; present only when a lifecycle file was given.",
@@ -683,6 +690,67 @@
               }
             },
             "alpn": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "third_party": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "domain",
+        "hosts",
+        "resources",
+        "count",
+        "active"
+      ],
+      "properties": {
+        "domain": {
+          "type": "string",
+          "minLength": 1
+        },
+        "hosts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "resources": {
+          "type": "object",
+          "description": "Distinct URLs by kind: script, frame, stylesheet, image, preload, preconnect, form.",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "active": {
+          "type": "boolean",
+          "description": "A script or a frame comes from the domain: it can run code or show content in the page."
+        },
+        "technologies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "listed": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "list",
+            "category"
+          ],
+          "properties": {
+            "list": {
+              "type": "string"
+            },
+            "category": {
               "type": "string"
             }
           }

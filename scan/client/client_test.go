@@ -5,6 +5,8 @@ package client_test
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/scantest"
@@ -113,5 +115,30 @@ func TestLifecycle(t *testing.T) {
 	}
 	if _, err := client.LoadLifecycle("/nonexistent/lifecycle.json"); err == nil {
 		t.Error("a missing file must be an error")
+	}
+}
+
+func TestLoadThirdPartyLists(t *testing.T) {
+	dir := t.TempDir()
+	good := filepath.Join(dir, "mine.txt")
+	if err := os.WriteFile(good, []byte("tracker.example\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.LoadThirdPartyLists([]string{"tracking=domains:" + good}); err != nil {
+		t.Fatal(err)
+	}
+	for name, spec := range map[string]string{
+		"no category":      "domains:" + good,
+		"unknown category": "nope=domains:" + good,
+		"unknown format":   "ads=csv:" + good,
+		"missing file":     "ads=domains:" + filepath.Join(dir, "absent.txt"),
+	} {
+		if _, err := client.LoadThirdPartyLists([]string{spec}); err == nil {
+			t.Errorf("%s: must be refused", name)
+		}
+	}
+	// The same file twice is the same list name: refused.
+	if _, err := client.LoadThirdPartyLists([]string{"ads=domains:" + good, "tracking=domains:" + good}); err == nil {
+		t.Error("two lists with one name must be refused")
 	}
 }
