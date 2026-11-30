@@ -406,6 +406,26 @@ not for profit: not a licence term, to be read when recording `owf source review
   products are Chinese or industrial software absent from the other sources.
 - **Lineage.** The nuclei source already skips the template generated from this
   data (`fingerprinthub-web-fingerprints`), so there is no double counting there.
+- **Formula from the FOFA query (exception to "the importer never corrects").** Many templates
+  list their terms as a word matcher or matchers with nuclei's default OR, while the
+  template's own `fofa-query` says they were meant to hold together (`kan`: `title="kan" &&
+  body="_next"` matched every Next.js site; `spring_cloud_config`: `label` OR `profiles`).
+  `nuclei/fofa.go` reads the query as the formula only when it is unambiguous: plain `&&`
+  of `body`/`title`/`header` terms, each standing for exactly one matcher term, every
+  template term used. Otherwise the formula is kept as written. The rule's `raw` says
+  `formula_from` and what upstream had; the import metadata counts them
+  (`formula_from_fofa_query`: 20 of 1011 templates at `8e277bd`). This is the importer
+  reading intent written by the source itself, not a reviewer correction. Not solved:
+  templates that really are one common word (`webp_server_go`: `webp`; `wegia`;
+  `atutor`) and broken ones (`adk-python`: a Shodan query pasted into a title regex).
+- **Old reading of a changed rule.** When the formula changes, the rule of the old reading
+  is no longer in the fresh import: its provenance becomes `removed_upstream` (it is kept,
+  and stays `active`). Until 2026-11-25 the scanner and the export still used it, so `kan`
+  matched every Next.js site even after the fix (found in the first 1000-site run:
+  `spring_cloud_config` on 86% of sites). Now a rule whose provenance is all
+  `removed_upstream` is neither exported nor applied (`domain.AllRemovedUpstream`;
+  `export.Build` and `engine.New`); one still present in another source, or made by hand,
+  stays. Nothing is deleted from the registry. Not measured: the effect on the new run.
 - **Not measured.** How many of the 5501 rules duplicate an existing rule; quality of the
   `word` matchers (many are plain substrings of titles and bodies, so they may be weak).
 

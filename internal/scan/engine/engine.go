@@ -122,6 +122,9 @@ func New(reg *domain.Registry) *Engine {
 	}
 	sort.Slice(e.techs, func(i, j int) bool { return e.techs[i].ID < e.techs[j].ID })
 	for _, f := range reg.Fingerprints {
+		if domain.AllRemovedUpstream(f.Provenance) {
+			continue // an older export may still carry a rule its sources dropped
+		}
 		r := e.rules[f.TechnologyID]
 		if r == nil {
 			r = &techRules{groups: map[domain.GroupID][]domain.Fingerprint{}}

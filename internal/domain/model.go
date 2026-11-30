@@ -303,3 +303,17 @@ type Provenance struct {
 	ImportedAt         time.Time `json:"imported_at"`
 	State              string    `json:"state"` // present | removed_upstream
 }
+
+// AllRemovedUpstream reports whether there is provenance and every entry says the source
+// no longer has the record. A record made by hand (no provenance) is never in that state.
+func AllRemovedUpstream(p []Provenance) bool {
+	if len(p) == 0 {
+		return false
+	}
+	for _, x := range p {
+		if x.State != "removed_upstream" {
+			return false
+		}
+	}
+	return true
+}

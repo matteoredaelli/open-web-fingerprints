@@ -72,7 +72,10 @@ var skipTemplates = map[string]string{
 }
 
 // Extractor implements extractor.Extractor for nuclei technology templates.
-type Extractor struct{ id, name, root string }
+type Extractor struct {
+	id, name, root string
+	fofa           bool // read the FOFA query of a template as the intended formula (fofa.go)
+}
 
 // New returns a nuclei extractor.
 func New() *Extractor {
@@ -84,6 +87,10 @@ func New() *Extractor {
 func NewFor(id, name, root string) *Extractor {
 	return &Extractor{id: id, name: name, root: root}
 }
+
+// WithFofaIntent makes the extractor read the `fofa-query` of FingerprintHub templates
+// as the formula the author meant, when it is unambiguous (fofa.go).
+func (x *Extractor) WithFofaIntent() *Extractor { x.fofa = true; return x }
 
 // ID implements extractor.Extractor.
 func (x *Extractor) ID() string { return x.id }
@@ -171,6 +178,8 @@ type state struct {
 	extracts   int
 	versioned  int // version rules produced
 	tplVersion map[string]bool
+	fofa       bool
+	intended   int // templates whose formula was read from the FOFA query
 }
 
 // Extract implements extractor.Extractor.
@@ -206,7 +215,7 @@ func (x *Extractor) Extract(ctx context.Context, src extractor.Source) (*extract
 		return files[i] < files[j]
 	})
 
-	st := &state{res: res, techs: map[string]int{}, vendors: map[string]string{}, skipped: map[string]int{}, tplVersion: map[string]bool{}}
+	st := &state{res: res, techs: map[string]int{}, vendors: map[string]string{}, skipped: map[string]int{}, tplVersion: map[string]bool{}, fofa: x.fofa}
 	seen := map[string]string{}
 	for _, f := range files {
 		if err := ctx.Err(); err != nil {
@@ -254,6 +263,7 @@ func (x *Extractor) Extract(ctx context.Context, src extractor.Source) (*extract
 	res.Metadata["derived_names"] = st.derived
 	res.Metadata["qualified_names"] = extractor.QualifyNames(res, st.vendors)
 	res.Metadata["templates_with_extractors"] = st.extracts
+	res.Metadata["formula_from_fofa_query"] = st.intended
 	res.Metadata["version_rules"] = st.versioned
 	res.Metadata["templates_with_version"] = len(st.tplVersion)
 	return res, nil
@@ -275,6 +285,7 @@ func (st *state) template(file string, t *template) {
 	}
 	type mapped struct {
 		clauses []clause
+		fofa    string
 		probe   *domain.Probe
 		index   int
 		path    string
@@ -292,8 +303,15 @@ func (st *state) template(file string, t *template) {
 			st.count(err)
 			continue
 		}
+		fq := ""
+		if st.fofa {
+			if c2, q := intended(t.Info.Metadata, cls); q != "" {
+				cls, fq = c2, q
+				st.intended++
+			}
+		}
 		for _, r := range reqs {
-			all = append(all, mapped{clauses: cls, probe: r.probe, index: bi, path: r.path, ex: b.Extractors})
+			all = append(all, mapped{clauses: cls, fofa: fq, probe: r.probe, index: bi, path: r.path, ex: b.Extractors})
 		}
 		if len(b.Extractors) > 0 {
 			st.extracts++
@@ -322,9 +340,14 @@ func (st *state) template(file string, t *template) {
 					complete = false
 					break
 				}
-				f.Raw = mustJSON(map[string]any{
+				raw := map[string]any{
 					"template": t.ID, "block": m.index, "path": m.path, "clause": ci, "term": tm.part + " " + string(tm.op) + " " + tm.pattern,
-				})
+				}
+				if m.fofa != "" {
+					raw["formula_from"] = "fofa-query: " + m.fofa
+					raw["upstream_formula"] = "the template's matchers read as alternatives (OR)"
+				}
+				f.Raw = mustJSON(raw)
 				rules = append(rules, f)
 			}
 			if !complete {

@@ -63,6 +63,7 @@ func Build(ctx context.Context, repo repository.Repository, now time.Time, opt O
 	if err != nil {
 		return domain.Registry{}, fmt.Errorf("export: records: %w", err)
 	}
+	recs.Fingerprints = withoutRemovedUpstream(recs.Fingerprints)
 	f, err := filter(srcs, recs, opt)
 	if err != nil {
 		return domain.Registry{}, err
@@ -115,4 +116,19 @@ func JSON(reg domain.Registry) ([]byte, error) {
 		return nil, fmt.Errorf("export: document violates schema: %w", err)
 	}
 	return append(b, '\n'), nil
+}
+
+// withoutRemovedUpstream leaves out the rules every source of which has dropped them
+// (provenance state removed_upstream). The registry keeps them for review; a consumer
+// must not apply a rule its source no longer has (it may be the old, broader reading
+// of a rule that has since been corrected).
+func withoutRemovedUpstream(in []domain.Fingerprint) []domain.Fingerprint {
+	out := make([]domain.Fingerprint, 0, len(in))
+	for _, f := range in {
+		if domain.AllRemovedUpstream(f.Provenance) {
+			continue
+		}
+		out = append(out, f)
+	}
+	return out
 }

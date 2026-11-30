@@ -294,3 +294,13 @@ func TestVerifyRejectsWhatItCannotCheck(t *testing.T) {
 		t.Errorf("an old export has nothing to verify: %v", err)
 	}
 }
+
+func TestRemovedUpstreamRulesAreNotExported(t *testing.T) {
+	gone := domain.Fingerprint{ID: "fp_gone", Provenance: []domain.Provenance{{SourceID: "src_ok", State: "removed_upstream"}}}
+	part := domain.Fingerprint{ID: "fp_part", Provenance: []domain.Provenance{{SourceID: "src_ok", State: "removed_upstream"}, {SourceID: "src_ok", State: "present"}}}
+	hand := domain.Fingerprint{ID: "fp_hand"}
+	got := withoutRemovedUpstream([]domain.Fingerprint{gone, part, hand})
+	if len(got) != 2 || got[0].ID != "fp_part" || got[1].ID != "fp_hand" {
+		t.Fatalf("got %+v", got)
+	}
+}

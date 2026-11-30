@@ -468,3 +468,19 @@ func sortedStrings(l []string) bool {
 	}
 	return true
 }
+
+func TestRuleRemovedUpstreamIsNotApplied(t *testing.T) {
+	gone := rule("fp_1", "tech_1", domain.ObsHTML, "", domain.OpContains, "wp-block")
+	gone.Provenance = []domain.Provenance{{SourceID: "src_a", State: "removed_upstream"}}
+	e := New(reg([]domain.Technology{tech("tech_1", "Gone")}, gone))
+	if o := e.Run(input(), Options{}); len(o.Technologies) != 0 {
+		t.Fatalf("a rule removed upstream was applied: %+v", o.Technologies)
+	}
+	// Still present in one source: applies.
+	kept := gone
+	kept.Provenance = []domain.Provenance{{SourceID: "src_a", State: "removed_upstream"}, {SourceID: "src_b", State: "present"}}
+	e = New(reg([]domain.Technology{tech("tech_1", "Kept")}, kept))
+	if o := e.Run(input(), Options{}); len(o.Technologies) != 1 {
+		t.Fatalf("a rule still present in a source was dropped: %+v", o.Technologies)
+	}
+}
