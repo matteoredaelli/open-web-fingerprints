@@ -109,3 +109,36 @@ func ValidateStats(doc []byte) error {
 	}
 	return nil
 }
+
+//go:embed lifecycle.schema.json
+var lifecycleSchema []byte
+
+const lifecycleURL = "https://github.com/matteoredaelli/open-web-fingerprints/schemas/lifecycle.schema.json"
+
+// LifecycleSchema returns the raw JSON Schema of a lifecycle document.
+func LifecycleSchema() []byte { return append([]byte(nil), lifecycleSchema...) }
+
+// ValidateLifecycle validates a lifecycle document (`owf lifecycle build`) against its schema.
+func ValidateLifecycle(doc []byte) error {
+	schemaDoc, err := jsonschema.UnmarshalJSON(bytes.NewReader(lifecycleSchema))
+	if err != nil {
+		return fmt.Errorf("parse schema: %w", err)
+	}
+	c := jsonschema.NewCompiler()
+	c.AssertFormat()
+	if err := c.AddResource(lifecycleURL, schemaDoc); err != nil {
+		return fmt.Errorf("add schema: %w", err)
+	}
+	sch, err := c.Compile(lifecycleURL)
+	if err != nil {
+		return fmt.Errorf("compile schema: %w", err)
+	}
+	inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(doc))
+	if err != nil {
+		return fmt.Errorf("parse document: %w", err)
+	}
+	if err := sch.Validate(inst); err != nil {
+		return fmt.Errorf("validate: %w", err)
+	}
+	return nil
+}

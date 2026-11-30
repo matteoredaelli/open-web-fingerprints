@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -32,7 +33,7 @@ func version() string {
 
 func newScanCmd() *cobra.Command {
 	n := &netFlags{}
-	var registry, minHealth, verifyCache string
+	var registry, minHealth, verifyCache, lifecycleFile string
 	var friends, related, useBrowser, active, doChecks bool
 	var tf tldFlags
 	var activeMax, relatedMax int
@@ -65,6 +66,11 @@ func newScanCmd() *cobra.Command {
 				return err
 			}
 			var opt client.Options
+			if lifecycleFile != "" {
+				if opt.Lifecycle, err = client.LoadLifecycle(lifecycleFile); err != nil {
+					return err
+				}
+			}
 			cfg.Apply(&opt) // the limits without a flag; the flags below override the rest
 			opt.NoFavicon, opt.MinHealth, opt.Version = noFavicon, minHealth, version()
 			opt.Depth, opt.MaxPages, opt.Delay, opt.IgnoreRobots = n.depth, n.maxPages, n.delay, n.ignoreRobots
@@ -123,6 +129,7 @@ func newScanCmd() *cobra.Command {
 	c.Flags().IntVar(&friendsMax, "friends-max", cfg.Friends.Max, "most candidate domains to look at with --friends")
 	c.Flags().StringVar(&verifyCache, "verify-cache", "", "where to remember that a registry file was verified (default: the user cache directory; \"off\" verifies every time)")
 	c.Flags().StringVar(&registry, "registry", os.Getenv("OWFSCAN_REGISTRY"), "registry export to apply (env OWFSCAN_REGISTRY)")
+	c.Flags().StringVar(&lifecycleFile, "lifecycle", os.Getenv("OWFSCAN_LIFECYCLE"), "lifecycle file written by `owf lifecycle build` (env OWFSCAN_LIFECYCLE): adds the support status of the release line of each detected version (a lookup; the dates are the maintainers' calendar, not a verdict on the site)")
 	c.Flags().StringVar(&minHealth, "min-health", "", "use only rules at least this healthy: broken (all, default), degraded, unknown, ok")
 	c.Flags().BoolVar(&noDNS, "no-dns", false, "do not look up DNS records")
 	c.Flags().BoolVar(&noFavicon, "no-favicon", false, "do not fetch the favicon")
@@ -186,6 +193,7 @@ func printScan(cmd *cobra.Command, r *scan.Result, verbose bool) {
 		}
 	}
 	_ = w.Flush()
+	printLifecycle(out, r)
 
 	fmt.Fprintf(out, "\nLINKS: %d to %d domains", len(r.Links), len(r.Domains))
 	for i, d := range r.Domains {
@@ -370,4 +378,45 @@ func printChecks(cmd *cobra.Command, c *scan.Checks) {
 			line(p.Role, "", p.Name+" (via "+p.Via+")")
 		}
 	}
+}
+
+// printLifecycle lists the support status of the detected versions, when a lifecycle file was given.
+func printLifecycle(out io.Writer, r *scan.Result) {
+	if r.LifecycleSource == nil {
+		return
+	}
+	var lines []string
+	for _, t := range r.Technologies {
+		if t.Lifecycle != nil {
+			lines = append(lines, fmt.Sprintf("  %s %s: line %s, %s", t.Name, t.Version, t.Lifecycle.Cycle, lifecycleText(t.Lifecycle)))
+		}
+	}
+	fmt.Fprintf(out, "\nLIFECYCLE (%s @ %.12s, %d of the versions found; the maintainers' calendar, not a verdict on this site)\n", r.LifecycleSource.Source, r.LifecycleSource.Revision, len(lines))
+	for _, l := range lines {
+		fmt.Fprintln(out, l)
+	}
+}
+
+func lifecycleText(l *scan.Lifecycle) string {
+	switch l.Status {
+	case "eol":
+		if l.EOL != "" {
+			return "END OF LIFE since " + l.EOL
+		}
+		return "END OF LIFE"
+	case "security_only":
+		s := "security fixes only (active support ended"
+		if l.EOAS != "" {
+			s += " " + l.EOAS
+		}
+		s += ")"
+		if l.EOL != "" {
+			s += ", ends " + l.EOL
+		}
+		return s
+	}
+	if l.EOL != "" {
+		return "supported until " + l.EOL
+	}
+	return "supported"
 }

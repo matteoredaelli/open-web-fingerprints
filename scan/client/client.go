@@ -16,14 +16,18 @@ package client
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"os"
 	"time"
 
+	"github.com/matteoredaelli/open-web-fingerprints/internal/lifecycle"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/dnsx"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/fetch"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/observe"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/scanner"
 	"github.com/matteoredaelli/open-web-fingerprints/scan"
+	"github.com/matteoredaelli/open-web-fingerprints/schemas"
 )
 
 var errBadURL = errors.New("client: the page address must be an http(s) URL")
@@ -64,6 +68,31 @@ func ParseRegistry(b []byte) (*Registry, error) {
 
 // Ref identifies the registry: content hash, schema version, sources and the export's notice.
 func (r *Registry) Ref() scan.RegistryRef { return r.r.Ref }
+
+// Lifecycle is a lifecycle file written by `owf lifecycle build`: the support dates of release
+// lines, linked to registry technologies. It is safe to share between concurrent scans.
+type Lifecycle struct{ d *lifecycle.Document }
+
+// LoadLifecycle reads a lifecycle file. It must satisfy the lifecycle schema.
+func LoadLifecycle(path string) (*Lifecycle, error) {
+	b, err := os.ReadFile(path) //nolint:gosec // the path is the caller's
+	if err != nil {
+		return nil, err
+	}
+	return ParseLifecycle(b)
+}
+
+// ParseLifecycle is LoadLifecycle on bytes.
+func ParseLifecycle(b []byte) (*Lifecycle, error) {
+	if err := schemas.ValidateLifecycle(b); err != nil {
+		return nil, fmt.Errorf("lifecycle: %w", err)
+	}
+	d, err := lifecycle.Parse(b)
+	if err != nil {
+		return nil, err
+	}
+	return &Lifecycle{d}, nil
+}
 
 // Options configure a scan. The zero value reads one page, with the defaults of each
 // limit, and does no DNS lookup, crawling, probing or browsing.
@@ -118,6 +147,10 @@ type Options struct {
 	// name server records of the domain (no HTTP request is added).
 	Checks bool
 
+	// Lifecycle adds the support status of the release line of every detected technology that
+	// has a version and that the file knows. Nothing is fetched. Nil: not asked.
+	Lifecycle *Lifecycle
+
 	// Browser also opens the first page in headless Chrome (runs the page's JavaScript).
 	Browser            bool
 	BrowserPath        string
@@ -151,6 +184,9 @@ func (o Options) internal(reg *Registry) scanner.Options {
 		BrowserSettle: o.BrowserSettle, BrowserMaxRequests: o.BrowserMaxRequests,
 		MinHealth: o.MinHealth, MaxEvidence: o.MaxEvidence, DropHeaders: o.DropHeaders,
 		Version: o.Version, Now: o.Now,
+	}
+	if o.Lifecycle != nil {
+		io.Lifecycle = o.Lifecycle.d
 	}
 	if o.DNS {
 		io.Resolver = observe.SystemResolver{}

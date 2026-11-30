@@ -67,7 +67,9 @@ internal/domain             canonical model, IDs (prefix_UUIDv7), semantic key
 internal/extractor          Extractor contract, registry, contract tests
   wappalyzer/ recog/ nuclei/ opentechalyzer/ whatweb/  one package per source format
   wafw00f/                                             Python plugins read as data; no attack response
+  cdncheck/                                            CNAME domains of CDN/WAF providers (`common` group only; IP ranges not read)
   fingerprinthub/                                      nuclei reading with its own root (nuclei.NewFor)
+internal/lifecycle          support dates (endoflife.date) linked to technologies; `owf lifecycle build`; a dataset apart from the registry (`docs/lifecycle.md`)
 internal/normalizer         extraction -> domain (IDs, slugs, vendors, defaults)
 internal/reconciler         cross-source candidates, alias translation
 internal/merge, review      conflict decisions and record merges (atomic)
@@ -91,7 +93,7 @@ internal/export             schema-validated JSON with the redistribution guard
 internal/builtin            static catalogue of sources and extractors
 scan/                       public result types of the scanner
 scan/client                 public Go API of the scanner (Scan and its parts); the commands that fetch use only this. Keep it small: it is a promise to consumers
-schemas/                    public JSON Schemas (registry, validation cases, scan result)
+schemas/                    public JSON Schemas (registry, validation cases, scan result, lifecycle)
 validation/cases/           corpus of cases on real rules
 examples/  docs/  testdata under each package
 ```
@@ -121,6 +123,7 @@ are not exported.
 | `houseofmvps-opentechalyzer` | opentechalyzer | TypeScript literals read as data; `request_host`, probes |
 | `0x727-fingerprinthub` | nuclei reading (`fingerprinthub`) | `web-fingerprint/`; md5 and mmh3 favicon hashes; many products others lack |
 | `enablesecurity-wafw00f` | wafw00f | Python read as data; WAFs and CDNs; header and cookie rules on the normal response only (attack-payload checks skipped) |
+| `projectdiscovery-cdncheck` | cdncheck | MIT; `common` domains as `dns_record` CNAME rules; ambiguous domains skipped |
 | `urbanadventurer-whatweb` | whatweb | Ruby `matches` lists read as data (no Ruby run); `:url` clauses are probes |
 
 More sources are planned in `docs/sources-plan.md` (order, licences, what to measure
@@ -133,7 +136,7 @@ before claiming value. Prefer sources with different data and clear licences.
 
 `init`, `source list|info|refresh|review`, `import`, `technology list|show|set`,
  `vendor list|show|set`, `fingerprint list|validate|test|lint|correct`, `probe list|review`,
-`conflict list|show|resolve`, `export`, `verify`, `stats`. `owfscan stats` (aggregates of a batch, schema `stats`, no site-level data). `owfscan batch run|status` (list of sites, home only, SQLite, resumable; `internal/scan/batch`). `owfscan report` (HTML, `internal/scan/report`: no script, escaped, deterministic). `owfscan` reads limits from `~/.config/owf/owfscan.toml` (`owfscan config init|show|path`; `internal/scan/config` is the one place for defaults; the file never enables contacts or lifts guards). `owfscan`:
+`conflict list|show|resolve`, `export`, `verify`, `stats`, `lifecycle build` (support dates beside the registry; own schema `lifecycle`; refuses without `--include-unreviewed`; `owfscan scan --lifecycle` reads it: status of the release line of each detected version). `owfscan stats` (aggregates of a batch, schema `stats`, no site-level data). `owfscan batch run|status` (list of sites, home only, SQLite, resumable; `internal/scan/batch`). `owfscan report` (HTML, `internal/scan/report`: no script, escaped, deterministic). `owfscan` reads limits from `~/.config/owf/owfscan.toml` (`owfscan config init|show|path`; `internal/scan/config` is the one place for defaults; the file never enables contacts or lifts guards). `owfscan`:
 `scan`, `extract`, `links`, `social`, `observe`. `owfscan bot seed|run|status|exclude|filter` (the crawler: own `bot.db`, home pages only, `docs/bot.md`; block lists are the user's choice and none is shipped; `bot run` refuses to start without one unless `--no-filter`; robots.txt is never ignored; no probes; contacts are dropped before saving; the file cannot enable any of that). `refresh` fetches one commit
 with `git` (sparse, pinned by SHA) and imports it; `--dry-run` first.
 
@@ -178,6 +181,6 @@ Open, roughly in order:
 
 The crawler (`docs/bot.md`) is built and tested with local servers, **not yet run on real sites**; `scan/client.Options.Transport` exists for it (whoever sets it owns the address guard).
 
-Docs: `docs/domain-model.md`, `sources.md`, `dedup-design.md`, `validation.md`,
+Docs: `docs/domain-model.md`, `lifecycle.md`, `sources.md`, `dedup-design.md`, `validation.md`,
 `redistribution.md`, `scan.md` (scanner design and decisions), `owfscan.md`
 (scanner user guide), `bot.md` (the crawler).

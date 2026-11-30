@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/scantest"
+	"github.com/matteoredaelli/open-web-fingerprints/scan"
 	"github.com/matteoredaelli/open-web-fingerprints/scan/client"
 )
 
@@ -60,5 +61,57 @@ func ExampleScan() {
 	}
 	for _, tc := range res.Technologies {
 		_ = tc.Name + " " + tc.Version
+	}
+}
+
+func TestLifecycle(t *testing.T) {
+	reg, err := client.ParseRegistry(scantest.RegistryJSON(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := scantest.Site()
+	defer srv.Close()
+	plain, err := client.Scan(context.Background(), reg, client.Options{AllowPrivate: true, NoFavicon: true}, srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var phpID string
+	for _, tc := range plain.Technologies {
+		if tc.Name == "PHP" {
+			phpID = tc.ID
+		}
+	}
+	if phpID == "" {
+		t.Fatal("the test site must show PHP")
+	}
+	doc := `{"schema_version":"0.1.0","notice":"n","source":{"slug":"endoflife-date","name":"endoflife.date","url":"https://example.org","license":"MIT","revision":"r","redistributable":"unreviewed"},
+	"products":[{"product":"php","name":"PHP","technology_id":"` + phpID + `","technology_slug":"php","match":"map","cycles":[{"cycle":"8.2","eol":"2020-01-01"}]}]}`
+	lc, err := client.ParseLifecycle([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := client.Scan(context.Background(), reg, client.Options{AllowPrivate: true, NoFavicon: true, Lifecycle: lc}, srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Validate(res); err != nil {
+		t.Fatalf("the result must satisfy its schema: %v", err)
+	}
+	var got *scan.Lifecycle
+	for _, tc := range res.Technologies {
+		if tc.Name == "PHP" {
+			got = tc.Lifecycle
+		}
+	}
+	if got == nil || got.Status != "eol" || got.Cycle != "8.2" || res.LifecycleSource == nil {
+		t.Errorf("lifecycle: %+v source %+v", got, res.LifecycleSource)
+	}
+
+	// A file that does not satisfy the schema is refused, not half-read.
+	if _, err := client.ParseLifecycle([]byte(`{"products": []}`)); err == nil {
+		t.Error("an invalid lifecycle file must be refused")
+	}
+	if _, err := client.LoadLifecycle("/nonexistent/lifecycle.json"); err == nil {
+		t.Error("a missing file must be an error")
 	}
 }

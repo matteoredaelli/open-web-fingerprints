@@ -1,0 +1,55 @@
+// Copyright 2026 Matteo Redaelli
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package main
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"github.com/matteoredaelli/open-web-fingerprints/scan"
+)
+
+func TestLifecycleText(t *testing.T) {
+	for _, c := range []struct {
+		l    scan.Lifecycle
+		want string
+	}{
+		{scan.Lifecycle{Status: "eol", EOL: "2022-11-28"}, "END OF LIFE since 2022-11-28"},
+		{scan.Lifecycle{Status: "eol"}, "END OF LIFE"},
+		{scan.Lifecycle{Status: "security_only", EOAS: "2024-12-31", EOL: "2026-12-31"}, "security fixes only (active support ended 2024-12-31), ends 2026-12-31"},
+		{scan.Lifecycle{Status: "security_only"}, "security fixes only (active support ended)"},
+		{scan.Lifecycle{Status: "supported", EOL: "2030-12-31"}, "supported until 2030-12-31"},
+		{scan.Lifecycle{Status: "supported"}, "supported"},
+	} {
+		if got := lifecycleText(&c.l); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.l, got, c.want)
+		}
+	}
+}
+
+func TestPrintLifecycle(t *testing.T) {
+	var out bytes.Buffer
+	printLifecycle(&out, &scan.Result{Technologies: []scan.Technology{{Name: "PHP", Version: "8.2.1"}}})
+	if out.Len() != 0 {
+		t.Errorf("without a lifecycle file nothing is printed: %q", out.String())
+	}
+	r := &scan.Result{
+		LifecycleSource: &scan.LifecycleRef{Source: "endoflife-date", Revision: "601e296789afdd2110b87cdcc32ae86acd9d41a6"},
+		Technologies: []scan.Technology{
+			{Name: "PHP", Version: "8.2.1", Lifecycle: &scan.Lifecycle{Cycle: "8.2", Status: "eol", EOL: "2026-12-31"}},
+			{Name: "nginx"},
+		},
+	}
+	printLifecycle(&out, r)
+	got := out.String()
+	for _, want := range []string{"LIFECYCLE (endoflife-date @ 601e296789af, 1 of the versions found", "PHP 8.2.1: line 8.2, END OF LIFE since 2026-12-31", "not a verdict"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "nginx") {
+		t.Errorf("a technology without a lifecycle must not be listed:\n%s", got)
+	}
+}

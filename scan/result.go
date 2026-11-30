@@ -73,7 +73,9 @@ type Result struct {
 	Checks   *Checks     `json:"checks,omitempty"`
 	Coverage Coverage    `json:"coverage"`
 	Registry RegistryRef `json:"registry"`
-	Warnings []Warning   `json:"warnings"`
+	// LifecycleSource is present only when a lifecycle file was given (--lifecycle).
+	LifecycleSource *LifecycleRef `json:"lifecycle_source,omitempty"`
+	Warnings        []Warning     `json:"warnings"`
 }
 
 // Target is what was asked for and where it led.
@@ -152,6 +154,35 @@ type Technology struct {
 	// Sources lists the registry sources of the matching rules.
 	Sources  []string   `json:"sources"`
 	Evidence []Evidence `json:"evidence"`
+	// Lifecycle is present only when a lifecycle file was given and the detected version falls
+	// in a release line it knows. It is the maintainers' support calendar, not a verdict on this
+	// installation: a distribution may keep fixing a line its maintainers have dropped.
+	Lifecycle *Lifecycle `json:"lifecycle,omitempty"`
+}
+
+// Lifecycle is the support status of the release line of a detected version, at the time of the
+// scan. Dates are YYYY-MM-DD and empty when the source has none (or only says that the stage is over).
+type Lifecycle struct {
+	// Product is the source's identifier of the product, Cycle the release line ("8.2").
+	Product string `json:"product"`
+	Cycle   string `json:"cycle"`
+	// Status is supported, security_only (active support is over, life is not) or eol.
+	Status string `json:"status"`
+	EOL    string `json:"eol,omitempty"`
+	EOAS   string `json:"eoas,omitempty"`
+	// Latest is the newest release of the line at the revision of the lifecycle file.
+	Latest string `json:"latest,omitempty"`
+}
+
+// LifecycleRef says where the lifecycle dates of a result come from.
+type LifecycleRef struct {
+	Source   string `json:"source"`
+	URL      string `json:"url"`
+	Revision string `json:"revision"`
+	License  string `json:"license"`
+	// Redistributable is the source's status (yes, no, unreviewed); Notice is repeated from the file.
+	Redistributable string `json:"redistributable"`
+	Notice          string `json:"notice,omitempty"`
 }
 
 // Evidence is one matching rule and what it matched.

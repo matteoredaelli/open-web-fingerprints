@@ -565,6 +565,33 @@ only when the file names them. DKIM is a lower bound (only common selectors are 
 Not done yet: CAA and DNSSEC (the standard library cannot query them), ASN and country of the IP (needs an
 offline database), the redirect chain, and a check of the sitemap file itself.
 
+## Support status of versions (`--lifecycle`)
+
+`owfscan scan --lifecycle lifecycle.json` adds to each detected technology that has a **version** the
+support status of its release line, read from a file written by `owf lifecycle build`
+(`docs/lifecycle.md`). It is a lookup in a local file: nothing is fetched and no request is added.
+
+```
+owf lifecycle build --registry registry.json --include-unreviewed -o lifecycle.json
+owfscan scan https://example.org --registry registry.json --lifecycle lifecycle.json
+```
+
+In the result (`--json`) a technology gets `lifecycle` (`product`, `cycle`, `status`, `eol`, `eoas`,
+`latest`) and the result gets `lifecycle_source` (source, revision, licence, `redistributable`, notice).
+`status` is `supported`, `security_only` (active support is over, life is not) or `eol`, judged at
+the time of the scan. The text output lists them under LIFECYCLE.
+
+- **A calendar, not a verdict.** The dates are the maintainers' (endoflife.date). A distribution may
+  keep fixing a line its maintainers dropped, and a site may hide or fake its version.
+  Nothing here says that an installation is vulnerable or safe.
+- Only a technology **with a version** that falls in a numeric release line of the file gets one:
+  `8.2.7` is in `8.2`; `3.10.1` is not in `3.1`. A name without a version gets nothing.
+- A file built for another registry export is used (technology IDs are stable) and the result has
+  the warning `lifecycle_other_registry`.
+- The source is `unreviewed` for redistribution; the result repeats the notice. Not in the HTML
+  report or in `owfscan stats` yet. Not in `batch` or `bot`: they do not take the flag.
+- The Go API: `client.LoadLifecycle(path)` and `Options.Lifecycle`.
+
 ## Active probes (`--active`)
 
 Some rules need the answer to a request to a fixed path of the site: `/robots.txt`,

@@ -1,0 +1,329 @@
+{
+ "cdn": {
+  "arvancloud": [
+   "185.143.232.0/22",
+   "188.229.116.16/30"
+  ],
+  "cafe24": [
+   "14.128.128.0/17"
+  ],
+  "cdnetworks": [
+   "14.0.32.0/19",
+   "14.0.64.0/21"
+  ],
+  "cloudfront": [
+   "23.228.249.0/24",
+   "120.52.22.96/27"
+  ],
+  "fastly": [
+   "23.235.32.0/20",
+   "43.249.72.0/22"
+  ],
+  "gcore": [
+   "92.223.124.48/32",
+   "92.223.118.17/32"
+  ],
+  "gocache": [
+   "52.67.255.165/32",
+   "170.82.175.0/24"
+  ],
+  "google": [
+   "104.154.0.0/20",
+   "104.154.112.0/24"
+  ],
+  "huawei": [
+   "49.229.94.0/24",
+   "58.64.0.0/24"
+  ],
+  "kinx": [
+   "1.201.0.0/16",
+   "61.106.224.0/20"
+  ],
+  "lgtelecom": [
+   "180.210.192.0/21",
+   "203.82.240.0/21"
+  ],
+  "qrator": [
+   "66.110.32.128/30",
+   "83.234.15.112/30"
+  ],
+  "skbroadband": [
+   "203.235.192.0/21",
+   "203.235.202.0/23"
+  ],
+  "yundun": [
+   "27.221.64.0/24",
+   "27.221.68.0/24"
+  ],
+  "jiasule": [
+   "113.107.238.0/24",
+   "106.42.25.0/24"
+  ],
+  "baidu": [
+   "1.56.80.0/24",
+   "1.71.157.0/24"
+  ],
+  "tencent": [
+   "1.56.98.0/24",
+   "1.62.64.0/24"
+  ],
+  "aliyun": [
+   "1.25.68.0/24",
+   "1.27.242.0/24"
+  ],
+  "wangsu": [
+   "1.71.150.0/24",
+   "1.180.19.0/24"
+  ],
+  "f5": [
+   "103.135.56.0/24",
+   "103.135.57.0/25"
+  ]
+ },
+ "waf": {
+  "arvancloud": [
+   "185.143.232.0/22",
+   "188.229.116.16/30"
+  ],
+  "cloudflare": [
+   "64.137.111.0/24",
+   "38.142.1.64/29"
+  ],
+  "incapsula": [
+   "199.83.128.0/21",
+   "198.143.32.0/19"
+  ],
+  "f5": [
+   "103.135.56.0/24",
+   "103.135.57.0/25"
+  ]
+ },
+ "cloud": {
+  "arvancloud": [
+   "185.143.232.0/22",
+   "188.229.116.16/30"
+  ],
+  "aws": [
+   "3.4.12.4/32",
+   "3.5.140.0/22"
+  ],
+  "azure": [
+   "4.145.74.52/30",
+   "4.149.254.68/30"
+  ],
+  "gabia": [
+   "45.115.152.0/22",
+   "45.120.68.0/22"
+  ],
+  "google": [
+   "34.1.208.0/20",
+   "34.35.0.0/16"
+  ],
+  "hostway": [
+   "103.24.8.0/22",
+   "150.107.68.0/22"
+  ],
+  "ktcloud": [
+   "163.223.94.0/23"
+  ],
+  "navercloud": [
+   "61.97.176.0/20",
+   "61.247.192.0/19"
+  ],
+  "nhncloud": [
+   "43.227.116.0/22",
+   "43.254.244.0/22"
+  ],
+  "office365": [
+   "13.107.6.152/31",
+   "13.107.18.10/31"
+  ],
+  "oracle": [
+   "40.233.0.0/19",
+   "139.177.96.0/21"
+  ],
+  "zscaler": [
+   "2a03:eec0:3900::/40",
+   "159.254.250.0/23"
+  ]
+ },
+ "common": {
+  "qianxin-360-cdn": [
+   "qhcdn.com"
+  ],
+  "qihoo-360-cdn": [
+   "qihucdn.com",
+   "60cdn.com"
+  ],
+  "360-cdn": [
+   "qss-lb.com",
+   "qh-cdn.com"
+  ],
+  "akamai": [
+   "edgekey.net",
+   "akamaiedge.net",
+   "akamaitechnologies.com",
+   "akamaihd.net",
+   "edgesuite.net"
+  ],
+  "amazon": [
+   "cloudfront.net",
+   "amazonaws.com"
+  ],
+  "arvancloud": [
+   "arvancdn.ir",
+   "arvancloud.ir",
+   "arvancloud.ru"
+  ],
+  "cloudflare": [
+   "cloudflare.com"
+  ],
+  "edgecast": [
+   "edgecastcdn.net",
+   "edgesuite.net"
+  ],
+  "fastly": [
+   "fastly.net"
+  ],
+  "incapsula": [
+   "impervadns.net"
+  ],
+  "qrator": [
+   "qrator.net"
+  ],
+  "qiniu": [
+   "qbox.me",
+   "qiniu.com",
+   "iniudns.com"
+  ],
+  "yundun": [
+   "yunduncdn.com"
+  ],
+  "jdcloud": [
+   "jcloud-cdn.com",
+   "jcloudlb.com",
+   "qianxun.com",
+   "jdcdn.com",
+   "jcloudcs.com"
+  ],
+  "jiasule": [
+   "cname.365cyd.cn",
+   "cdn.jiashule.com",
+   "vip.jiasule.org"
+  ],
+  "huawei": [
+   "cdnhwc1.com",
+   "cdnhwc2.com",
+   "cdnhwc3.com"
+  ],
+  "huawei-waf": [
+   "huaweicloudwaf.com",
+   "huaweicloud.com"
+  ],
+  "upyun": [
+   "aicdn.com"
+  ],
+  "qianxin": [
+   "360cloudwaf.com",
+   "360anyu.com",
+   "360safedns.com",
+   "360wzws.com",
+   "qaxwzws.com"
+  ],
+  "dbappsecurity": [
+   "saaswaf.com",
+   "dbappwaf.cn"
+  ],
+  "dnion": [
+   "fastcdn.com"
+  ],
+  "wangdi": [
+   "2cname.com"
+  ],
+  "sangfor": [
+   "sangfordns.com"
+  ],
+  "baishan": [
+   "bsgslb.cn",
+   "qingcdn.com",
+   "trpcdn.net",
+   "bsclink.cn"
+  ],
+  "nsfocus": [
+   "nscloudwaf.com"
+  ],
+  "wangsu": [
+   "wsdvs.com",
+   "lxdns.com",
+   "wswebcdn.com",
+   "wswebpic.com",
+   "wsssec.com",
+   "wscdns.com",
+   "cdn20.com",
+   "cdn30.com",
+   "ourplat.net",
+   "wsglb0.com",
+   "wscloudcdn.com",
+   "mwcloudcdn.com",
+   "mwcname.com",
+   "chinanetcenter.com",
+   "customcdn.com.cn",
+   "customcdn.cn",
+   "51cdn.com",
+   "speedcdns.com",
+   "wtxcdn.com"
+  ],
+  "legendsec": [
+   "360wzws.com",
+   "qaxwzws.com",
+   "qaxcloudwaf.com"
+  ],
+  "cndns": [
+   "cndns5.com",
+   "51hostonline.cn",
+   "websitecname.cn"
+  ],
+  "15cdn": [
+   "15cdn.com",
+   "tzcdn.cn"
+  ],
+  "tencent": [
+   "cdn.dnsv1.com",
+   "qcloudcjgj.com",
+   "qcloudwzgj.com",
+   "qcloudzygj.com",
+   "qcloudwaf.com",
+   "cdntip.com",
+   "dnsv1.com",
+   "tencdns.net",
+   "tdnsv5.com"
+  ],
+  "bluedon": [
+   "cloudfence.cn"
+  ],
+  "aliyun": [
+   "kunlunpi.com",
+   "alikunlun.com",
+   "kunlunea.com",
+   "kunlunca.com",
+   "yundunwaf3.com",
+   "yundunwaf4.com",
+   "yundunwaf5.com",
+   "yundunwaf1.com",
+   "yundunwaf2.com",
+   "cdngslb.com",
+   "kunluncan.com",
+   "alicloudwaf.com"
+  ],
+  "baidu": [
+   "shifen.com"
+  ],
+  "f5": [
+   "f5.com",
+   "f5edge.com",
+   "f5cld.com",
+   "f5cloud.com",
+   "volterra.io"
+  ]
+ }
+}

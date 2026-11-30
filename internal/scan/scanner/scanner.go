@@ -21,6 +21,7 @@ import (
 
 	"github.com/matteoredaelli/open-web-fingerprints/internal/domain"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/export"
+	"github.com/matteoredaelli/open-web-fingerprints/internal/lifecycle"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/browser"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/checks"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/engine"
@@ -145,6 +146,9 @@ type Options struct {
 	// Checks adds the header and cookie review of the first page and, when Resolver is set, the
 	// mail and name server records of the domain (see package checks). No HTTP request is added.
 	Checks bool
+	// Lifecycle, when set, adds the support status of the release line of each detected version
+	// (see package lifecycle). It is a lookup: nothing is fetched.
+	Lifecycle *lifecycle.Document
 	// Zone, with Checks and Resolver, adds the CAA and DNSSEC records (nil: not asked).
 	Zone checks.Zone
 	// Browser also opens the first page in headless Chrome (see package browser).
@@ -267,6 +271,9 @@ func Scan(ctx context.Context, opt Options, target string) (*scan.Result, error)
 	}
 	res.Technologies, res.DomainSignals = splitDomainSignals(res.Technologies)
 	redactVolatile(res.Technologies, opt.DropHeaders)
+	if opt.Lifecycle != nil {
+		res.LifecycleSource, res.Warnings = applyLifecycle(opt.Lifecycle, res.Technologies, res.Registry.ContentSHA256, started, res.Warnings)
+	}
 	res.Browser = browserInfo
 	if probed != nil {
 		r := probed.Report

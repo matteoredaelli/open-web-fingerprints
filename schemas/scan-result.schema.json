@@ -104,6 +104,42 @@
     "coverage": {
       "$ref": "#/$defs/coverage"
     },
+    "lifecycle_source": {
+      "type": "object",
+      "description": "Where the lifecycle dates come from; present only when a lifecycle file was given.",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "url",
+        "revision",
+        "license",
+        "redistributable"
+      ],
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "license": {
+          "type": "string"
+        },
+        "redistributable": {
+          "enum": [
+            "yes",
+            "no",
+            "unreviewed"
+          ]
+        },
+        "notice": {
+          "type": "string"
+        }
+      }
+    },
     "registry": {
       "type": "object",
       "additionalProperties": false,
@@ -653,6 +689,44 @@
         }
       }
     },
+    "lifecycle": {
+      "type": "object",
+      "description": "Support status of the release line of the detected version at the time of the scan. The maintainers' calendar, not a verdict on this installation.",
+      "additionalProperties": false,
+      "required": [
+        "product",
+        "cycle",
+        "status"
+      ],
+      "properties": {
+        "product": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cycle": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "supported",
+            "security_only",
+            "eol"
+          ]
+        },
+        "eol": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "eoas": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "latest": {
+          "type": "string"
+        }
+      }
+    },
     "technology": {
       "type": "object",
       "additionalProperties": false,
@@ -700,6 +774,9 @@
             "type": "string",
             "pattern": "^tech_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
           }
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/lifecycle"
         },
         "confidence": {
           "type": "number",
