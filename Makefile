@@ -97,13 +97,20 @@ REGISTRY ?= registry.json
 DEPTH ?= 0
 # CHECKS=1 adds --checks (header, connection and mail review; up to two more GETs per site: robots.txt, security.txt).
 CHECKS ?=
+# Optional, each off unless set: LIFECYCLE=lifecycle.json (support status of versions), SITE_FILES=1 (sitemap, ads.txt,
+# llms.txt, humans.txt, feed: up to five more GETs per site), DELIVERY=1 (http://, www/apex, compression: up to three
+# more GETs), ASN=ip2asn-combined.tsv (networks and countries; the project ships no database).
+LIFECYCLE ?=
+SITE_FILES ?=
+DELIVERY ?=
+ASN ?=
 # Generic detectors that fire on almost any page (not products): left out of the statistics.
 EXCLUDE ?=
 tranco: build ## Scan the top TOP sites of Tranco list TRANCO_ID and write stats (TOP, TRANCO_ID, TRANCO_DIR, DEPTH)
 	mkdir -p $(TRANCO_DIR)
 	curl -fsSL https://tranco-list.eu/download/$(TRANCO_ID)/$(TOP) -o $(TRANCO_DIR)/top$(TOP).txt
-	bin/owfscan batch run $(TRANCO_DIR)/top$(TOP).txt --db $(TRANCO_DIR)/batch.db --registry $(REGISTRY) --depth $(DEPTH) $(if $(CHECKS),--checks) --quiet
-	bin/owfscan stats --db $(TRANCO_DIR)/batch.db -o $(TRANCO_DIR)/stats.json --exclude '$(EXCLUDE)' --html $(TRANCO_DIR)/stats.html
+	bin/owfscan batch run $(TRANCO_DIR)/top$(TOP).txt --db $(TRANCO_DIR)/batch.db --registry $(REGISTRY) --depth $(DEPTH) $(if $(CHECKS),--checks) $(if $(SITE_FILES),--site-files) $(if $(DELIVERY),--delivery) $(if $(ASN),--asn $(ASN)) $(if $(LIFECYCLE),--lifecycle $(LIFECYCLE)) --quiet
+	bin/owfscan stats --db $(TRANCO_DIR)/batch.db -o $(TRANCO_DIR)/stats.json --exclude '$(EXCLUDE)' $(if $(LIFECYCLE),--lifecycle $(LIFECYCLE)) --html $(TRANCO_DIR)/stats.html
 
 # filters: download the block lists of the crawler (needs the network, so it is not part of `make check`).
 # Fails when no list is configured; the lists are chosen in the configuration, none is shipped.
