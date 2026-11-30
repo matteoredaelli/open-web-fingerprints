@@ -327,7 +327,7 @@ is *invented* to show the full shape, including technologies; it is not a real s
 | Rule | Behaviour |
 |---|---|
 | Methods | `GET` only |
-| Which URLs | the one you give, its redirects, the favicon, and with `--depth` a few more pages (below) |
+| Which URLs | the one you give, its redirects, the favicon, and with `--depth` a few more pages (below); with `--checks`, `--site-files` or `--delivery`, a few fixed paths (each section says how many) |
 | Redirects | followed up to 10 times, recorded; only to http and https |
 | Size and time | 5 MiB per body, 20 s per request (both can be changed in code, the timeout with `--timeout`) |
 | Addresses | loopback, private ranges, link-local (including the cloud metadata address `169.254.169.254`), CGNAT and unique-local addresses are refused when connecting, **including after a redirect**; `--allow-private` lifts this for your own network |
@@ -661,6 +661,65 @@ behind them), also for batches made before this existed: it reads the links stor
 domain is named only when at least `--min-sites` sites load from it. `batch run` takes `--list` as well.
 
 
+
+## Page hygiene, identifiers, freshness and legal data
+
+These come from the HTML already fetched (no request is added), except where noted. They are facts to
+read, never a score or a verdict.
+
+- **How the page is built** (`pages[].hygiene`): images (total, without `alt`, `loading=lazy`, WebP or
+  AVIF), scripts (third-party ones, those with `integrity`, those in the head that block the parser, async,
+  defer, inline), `target=_blank` links without `noopener`, `http://` resources on an https page (mixed
+  content), viewport meta, web app manifest, icon links, and each form (method, the registrable domain it
+  submits to, password field, file upload, number of fields; never a value).
+- **Identifiers** (`identifiers`): Google Analytics (`G-`, `UA-`), Tag Manager (`GTM-`), Ads (`AW-`),
+  AdSense (`pub-`), Facebook pixel, Hotjar, Microsoft Clarity and Matomo (host and site number), found in
+  the source by fixed patterns of their format. A `G-` code counts only where a Google tag loads or is
+  configured. `owfscan related` compares the same identifiers between candidate domains (a shared one is
+  strong evidence). Statistics count them by kind only, never the value.
+- **Freshness** (`freshness`): the latest year next to a © sign or "copyright", the `Last-Modified` header
+  of the first page and, with `--site-files`, the newest feed entry and sitemap `lastmod`. Each is weak on
+  its own.
+- **Legal data** (`legal`, only with `--legal`): VAT numbers written next to a label (VAT, P.IVA, USt-IdNr,
+  TVA, NIF/CIF) and the links to privacy, cookie, terms and imprint pages. It is off by default because a
+  VAT number can identify a person. The format is not checked against a register and nothing is looked up.
+- **Patch lag** (`technologies[].lifecycle.behind_latest`, with `--lifecycle`): true when the detected
+  version is older than the newest release of its line in the lifecycle file (PHP 8.2.1 while 8.2 has reached
+  8.2.36). A version without a patch level ("8.2") is not judged. `owfscan stats` counts `compared` and
+  `behind_latest` per technology.
+
+## Site files and delivery (`--site-files`, `--delivery`)
+
+Two opt-in flags (also on `batch run`) that make a few more `GET`s, always honouring `robots.txt` and the
+pause between requests. They fill `checks.files` and `checks.delivery` (they are not part of `--checks`,
+whose limit of two extra requests stays as it was).
+
+- `--site-files` (at most five requests): the **sitemap** (the first `Sitemap:` line of robots.txt on the
+  same site, else `/sitemap.xml`; plain or gzip): index or not, number of URLs, `lastmod` range, `hreflang`
+  languages; only counts and dates are kept, not the addresses. **ads.txt** (seller records, distinct ad
+  systems), **llms.txt** (size, links), **humans.txt** (presence) and the first **feed** the home page links
+  to (format, items, newest and oldest date; `truncated` when the file exceeds the 5 MiB read, so the count is a lower bound). A path that robots.txt disallows is not requested.
+- `--delivery` (at most three requests to the home page): where **`http://`** of the host leads (https or
+  not, hops, permanent), what the **other form of the host name** does (www for an apex, apex for www: redirects
+  to the scanned name, serves the page too, does not resolve), the **compression** of the first answer
+  (gzip) and whether the server picks **br or zstd** when offered, **IPv4/IPv6** (A and AAAA records the scan
+  already looked up) and the **caching headers** (Cache-Control with max-age, ETag, Last-Modified).
+
+## Networks (`--asn`)
+
+`--asn FILE` adds, for each address of the host, the AS number, organisation and country (`host.asn`). The
+project ships **no database**: give a file in the format of iptoasn.com's `ip2asn-combined.tsv` (plain or
+`.gz`; tab-separated `range_start range_end AS_number country AS_description`; that service dedicates the
+data to the public domain, check the terms of the one you use). Nothing is fetched and a file that does not
+parse is refused. A CDN or proxy hides where a site is run: the answer is the network of the address, not
+of the owner. `owfscan stats` counts networks (named from `--min-sites` sites) and countries.
+
+### In the statistics
+
+`owfscan stats` adds three blocks, each with its own denominator and none with a site-level value: `pages`
+(what the home pages declare and how they are built, languages and JSON-LD types from `--min-sites` sites,
+identifiers by kind, freshness), `delivery` (shares of the sites asked with `--site-files` and with
+`--delivery`) and `hosting`. A test checks that no title, identifier value or address reaches them.
 
 ## Active probes (`--active`)
 

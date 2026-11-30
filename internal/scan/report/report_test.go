@@ -242,3 +242,33 @@ func TestPageSaysAndExtracted(t *testing.T) {
 		t.Error("text of the site must be escaped")
 	}
 }
+
+func TestDetailsSections(t *testing.T) {
+	r := sample()
+	if out := render(t, r); strings.Contains(out, "How the first page is built") || strings.Contains(out, "<h2>Delivery</h2>") {
+		t.Error("nothing read: no sections")
+	}
+	r.Pages[0].Hygiene = &scan.Hygiene{Images: scan.ImageHygiene{Total: 3, NoAlt: 1}, MixedContent: 2,
+		Forms: []scan.FormFact{{Method: "post", Domain: `evil"><script>x</script>`, External: true, Password: true, Fields: 2}}}
+	r.Identifiers = []scan.Identifier{{Kind: "google_analytics", Value: "UA-1234567-1"}}
+	r.Freshness = &scan.Freshness{CopyrightYear: 2024, FeedLatest: "2025-01-02"}
+	r.Legal = &scan.Legal{VAT: []string{"IT01234567890"}, Pages: []scan.LegalPage{{Kind: "privacy", URL: "https://x.example/privacy"}}}
+	r.Host = &scan.Host{IPs: []string{"1.0.0.7"}, ASN: []scan.HostASN{{IP: "1.0.0.7", ASN: 13335, Org: "CLOUDFLARENET <b>", Country: "US"}}}
+	age := 600
+	r.Checks = &scan.Checks{
+		Files: &scan.SiteFiles{Sitemap: &scan.SitemapCheck{Present: true, URLs: 12, LastmodMin: "2024-01-01", LastmodMax: "2025-01-01", URL: "https://x.example/sitemap.xml"}, AdsTxt: &scan.FileCheck{Present: true, Entries: 3}},
+		Delivery: &scan.Delivery{HTTP: &scan.SchemeCheck{ToHTTPS: true, Hops: 1, Permanent: true}, Compression: "gzip", Better: "br", IPv4: true,
+			Alternate: &scan.HostCheck{Host: "www.x.example", Resolves: true, Redirects: true}, Cache: scan.CacheFacts{CacheControl: true, MaxAge: &age, ETag: true}},
+	}
+	out := render(t, r)
+	for _, want := range []string{"How the first page is built", "3, of which 1 without alt", "google_analytics", "UA-1234567-1", "Freshness", "2024",
+		"IT01234567890", "AS13335 CLOUDFLARENET &lt;b&gt; US", "Site files", "12 URLs", "ads.txt", "<h2>Delivery</h2>", "leads to https in 1 hop(s), permanent",
+		"gzip, br offered", "max-age 600 s"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	if strings.Contains(out, "<script>x</script>") || strings.Contains(out, "<b>") && strings.Contains(out, "CLOUDFLARENET <b>") {
+		t.Error("text of the site must be escaped")
+	}
+}

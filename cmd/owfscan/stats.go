@@ -152,6 +152,25 @@ func printStats(cmd *cobra.Command, s *scan.Stats) {
 			section("ON THE LISTS USED", t.Listed, 8)
 		}
 	}
+	if p := s.Pages; p != nil {
+		section(fmt.Sprintf("WHAT THE HOME PAGES DECLARE (%d HTML pages)", p.Sites), p.Declares, 12)
+		section("HOW THEY ARE BUILT", p.Hygiene, 14)
+		section("LANGUAGES", p.Languages, 8)
+		section("IDENTIFIERS (kind only)", p.Identifiers, 8)
+		section("FRESHNESS", p.Freshness, 5)
+	}
+	if d := s.Delivery; d != nil {
+		if len(d.Files) > 0 {
+			section(fmt.Sprintf("SITE FILES (%d sites asked)", d.FilesSites), d.Files, 10)
+		}
+		if len(d.Delivery) > 0 {
+			section(fmt.Sprintf("DELIVERY (%d sites asked)", d.DeliverySites), d.Delivery, 14)
+		}
+	}
+	if h := s.Hosting; h != nil {
+		section(fmt.Sprintf("NETWORKS (%d sites)", h.Sites), h.Networks, 8)
+		section("COUNTRIES OF THE ADDRESSES", h.Countries, 8)
+	}
 	_ = w.Flush()
 	fmt.Fprintf(o, "%d technologies seen on fewer than %d sites are not named\n", s.Other.TechnologiesHidden, s.Filters.MinSites)
 }

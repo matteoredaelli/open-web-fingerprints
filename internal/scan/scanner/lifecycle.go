@@ -27,6 +27,9 @@ func applyLifecycle(doc *lifecycle.Document, techs []scan.Technology, registrySH
 				t.Lifecycle = &scan.Lifecycle{
 					Product: a.Product, Cycle: a.Cycle, Status: a.Status, EOL: a.EOL, EOAS: a.EOAS, Latest: a.Latest,
 				}
+				if b, ok := lifecycle.Behind(t.Version, a.Latest); ok {
+					t.Lifecycle.BehindLatest = &b
+				}
 				break
 			}
 		}

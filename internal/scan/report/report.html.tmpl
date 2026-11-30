@@ -278,6 +278,14 @@ footer{margin:56px 0 40px;color:var(--mute);font-size:13px;border-top:1px solid 
   </section>
   {{end}}
 
+  {{range .Details}}
+  <section>
+    <h2>{{.Title}}</h2>
+    <p class="sub">{{.Note}}</p>
+    <div class="card"><table>{{range .Rows}}<tr><td>{{.Label}}</td><td class="mono">{{.Value}}</td></tr>{{end}}</table></div>
+  </section>
+  {{end}}
+
   {{with .Checks}}
   <section id="checks">
     <h2>Checks</h2>

@@ -141,3 +141,28 @@ func TestRendersLifecycleAndThirdParties(t *testing.T) {
 		t.Error("escaping")
 	}
 }
+
+func TestRendersPagesDeliveryHosting(t *testing.T) {
+	s := sample()
+	out := render(t, s)
+	if strings.Contains(out, "<h2>Home pages</h2>") || strings.Contains(out, "<h2>Hosting</h2>") {
+		t.Error("no data, no section")
+	}
+	s.Pages = &scan.StatsPages{Sites: 40,
+		Declares: []scan.StatCount{{Name: "canonical link", Sites: 30, Share: 0.75}}, Hygiene: []scan.StatCount{{Name: "an image without alt", Sites: 20, Share: 0.5}},
+		Languages: []scan.StatCount{{Name: "<b>en</b>", Sites: 25, Share: 0.625}}, Identifiers: []scan.StatCount{{Name: "google_analytics", Sites: 15, Share: 0.375}},
+		Freshness: []scan.StatCount{{Name: "copyright year: this year", Sites: 10, Share: 0.25}}}
+	s.Delivery = &scan.StatsDelivery{FilesSites: 10, DeliverySites: 8,
+		Files: []scan.StatCount{{Name: "sitemap found", Sites: 7, Share: 0.7}}, Delivery: []scan.StatCount{{Name: "IPv6 address", Sites: 4, Share: 0.5}}}
+	s.Hosting = &scan.StatsHosting{Sites: 9, Networks: []scan.StatCount{{Name: "AS13335 CLOUDFLARENET", Sites: 5, Share: 0.5556}}, Countries: []scan.StatCount{{Name: "US", Sites: 6, Share: 0.6667}}}
+	out = render(t, s)
+	for _, want := range []string{"<h2>Home pages</h2>", "canonical link", "75.0%", "an image without alt", "google_analytics",
+		"<h2>Files and delivery</h2>", "sitemap found", "10 for files, 8 for delivery", "<h2>Hosting</h2>", "AS13335 CLOUDFLARENET", "US"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	if strings.Contains(out, "<b>en</b>") {
+		t.Error("escaping")
+	}
+}

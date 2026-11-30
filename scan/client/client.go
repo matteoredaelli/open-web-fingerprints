@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/matteoredaelli/open-web-fingerprints/internal/lifecycle"
+	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/asn"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/dnsx"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/fetch"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/observe"
@@ -71,6 +72,22 @@ func ParseRegistry(b []byte) (*Registry, error) {
 
 // Ref identifies the registry: content hash, schema version, sources and the export's notice.
 func (r *Registry) Ref() scan.RegistryRef { return r.r.Ref }
+
+// ASNDatabase maps addresses to networks. The project ships none: use a file in the format of
+// iptoasn.com's ip2asn-combined.tsv (see package internal/scan/asn and docs/owfscan.md).
+type ASNDatabase struct{ d *asn.DB }
+
+// LoadASN reads a database file (plain or gzip).
+func LoadASN(path string) (*ASNDatabase, error) {
+	d, err := asn.Load(path)
+	if err != nil {
+		return nil, err
+	}
+	return &ASNDatabase{d}, nil
+}
+
+// Ranges is how many address ranges the database has.
+func (a *ASNDatabase) Ranges() int { return a.d.Len() }
 
 // Lifecycle is a lifecycle file written by `owf lifecycle build`: the support dates of release
 // lines, linked to registry technologies. It is safe to share between concurrent scans.
@@ -178,6 +195,18 @@ type Options struct {
 	// name server records of the domain (no HTTP request is added).
 	Checks bool
 
+	// SiteFiles also reads the sitemap, ads.txt, llms.txt, humans.txt and the first feed (up to
+	// five requests, robots.txt honoured); the result's Checks.Files and Freshness have them.
+	SiteFiles bool
+	// Delivery looks at http://, the other form of the host name and compression (up to three
+	// requests); the result's Checks.Delivery has it.
+	Delivery bool
+	// Legal reads VAT numbers and the links to privacy, cookie, terms and imprint pages. Opt-in:
+	// a VAT number can identify a person.
+	Legal bool
+	// ASN adds the network (AS number, organization, country) of each address of the host. Nil: not asked.
+	ASN *ASNDatabase
+
 	// Lifecycle adds the support status of the release line of every detected technology that
 	// has a version and that the file knows. Nothing is fetched. Nil: not asked.
 	Lifecycle *Lifecycle
@@ -224,6 +253,10 @@ func (o Options) internal(reg *Registry) scanner.Options {
 		BrowserSettle: o.BrowserSettle, BrowserMaxRequests: o.BrowserMaxRequests,
 		MinHealth: o.MinHealth, MaxEvidence: o.MaxEvidence, DropHeaders: o.DropHeaders,
 		Version: o.Version, Now: o.Now,
+	}
+	io.SiteFiles, io.Delivery, io.Legal = o.SiteFiles, o.Delivery, o.Legal
+	if o.ASN != nil {
+		io.ASN = o.ASN.d
 	}
 	if o.Lifecycle != nil {
 		io.Lifecycle = o.Lifecycle.d

@@ -14,6 +14,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -22,6 +24,7 @@ import (
 	"github.com/matteoredaelli/open-web-fingerprints/internal/domain"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/export"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/lifecycle"
+	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/asn"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/browser"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/checks"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/engine"
@@ -155,6 +158,15 @@ type Options struct {
 	// ThirdPartyLists mark the third-party domains found on the pages with the user's lists
 	// (nil: no marks). The third parties themselves are always listed.
 	ThirdPartyLists *thirdparty.Lists
+	// SiteFiles also reads the sitemap, ads.txt, llms.txt, humans.txt and the first feed (see
+	// MaxSiteFileRequests). Delivery looks at http://, the other form of the host name and
+	// compression (up to three requests). Both honour robots.txt and are part of Checks.
+	SiteFiles bool
+	Delivery  bool
+	// Legal reads VAT numbers and policy links from the pages (personal data in some cases: opt-in).
+	Legal bool
+	// ASN, when set, adds the network of each address of the host (see package asn).
+	ASN *asn.DB
 	// Zone, with Checks and Resolver, adds the CAA and DNSSEC records (nil: not asked).
 	Zone checks.Zone
 	// Browser also opens the first page in headless Chrome (see package browser).
@@ -292,13 +304,46 @@ func Scan(ctx context.Context, opt Options, target string) (*scan.Result, error)
 			pg.Headers, pg.HeadersFiltered = observe.FilterHeaders(pg.Headers, opt.DropHeaders), true
 		}
 		pg.Facts = web.PageFacts(p.HTML, pg.FinalURL)
+		pg.Hygiene = web.PageHygiene(p.HTML, pg.FinalURL)
+		res.Identifiers = mergeIdentifiers(res.Identifiers, web.PageIdentifiers(p.HTML, pg.FinalURL))
 		res.Extracts = append(res.Extracts, web.Select(p.HTML, pg.FinalURL, opt.Extract)...)
 		res.Pages = append(res.Pages, pg)
+	}
+	fresh := &scan.Freshness{CopyrightYear: web.CopyrightYear(ob.HTML, started.Year())}
+	if lm := ob.Page.Headers["last-modified"]; lm != "" {
+		if t, err := http.ParseTime(lm); err == nil && !t.After(started.Add(48*time.Hour)) {
+			fresh.LastModified = t.UTC().Format(time.RFC3339)
+		}
 	}
 	if opt.Checks {
 		c, w := runChecks(ctx, opt, crawl, ob, final, res.Target.RegistrableDomain, started)
 		res.Checks = c
 		res.Warnings = append(res.Warnings, w...)
+	}
+	if opt.SiteFiles || opt.Delivery {
+		if res.Checks == nil {
+			res.Checks = &scan.Checks{}
+		}
+		if opt.SiteFiles {
+			var feeds []string
+			if len(res.Pages) > 0 && res.Pages[0].Facts != nil {
+				feeds = res.Pages[0].Facts.Feeds
+			}
+			files, w := runSiteFiles(ctx, opt, crawl, final, res.Target.RegistrableDomain, feeds, fresh, started)
+			res.Checks.Files = files
+			res.Warnings = append(res.Warnings, w...)
+		}
+		if opt.Delivery {
+			dl, w := runDelivery(ctx, opt, crawl, final)
+			res.Checks.Delivery = dl
+			res.Warnings = append(res.Warnings, w...)
+		}
+	}
+	if *fresh != (scan.Freshness{}) {
+		res.Freshness = fresh
+	}
+	if opt.Legal && len(pages) > 0 {
+		res.Legal = web.PageLegal(ob.HTML, ob.Page.FinalURL)
 	}
 	if opt.Friends {
 		// Only the home page counts: the page that was asked for, not the pages a crawl added.
@@ -313,6 +358,9 @@ func Scan(ctx context.Context, opt Options, target string) (*scan.Result, error)
 	}
 	if len(ob.Host.IPs) > 0 || ob.Host.DNS != nil || ob.Host.TLS != nil {
 		h := ob.Host
+		if opt.ASN != nil {
+			h.ASN = lookupASN(opt.ASN, h.IPs)
+		}
 		res.Host = &h
 	}
 	if opt.Version == "" {
@@ -394,4 +442,37 @@ func splitDomainSignals(all []scan.Technology) (web, domain []scan.Technology) {
 		}
 	}
 	return web, domain
+}
+
+// mergeIdentifiers adds the identifiers of one page to those already found: each (kind, value)
+// is kept once, with the first page it was seen on.
+func mergeIdentifiers(have, more []scan.Identifier) []scan.Identifier {
+	for _, m := range more {
+		dup := false
+		for _, h := range have {
+			if h.Kind == m.Kind && h.Value == m.Value {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			have = append(have, m)
+		}
+	}
+	return have
+}
+
+// lookupASN names the network of each address of the host.
+func lookupASN(db *asn.DB, ips []string) []scan.HostASN {
+	var out []scan.HostASN
+	for _, s := range ips {
+		a, err := netip.ParseAddr(s)
+		if err != nil {
+			continue
+		}
+		if e, ok := db.Lookup(a); ok {
+			out = append(out, scan.HostASN{IP: s, ASN: e.ASN, Org: e.Org, Country: e.Country})
+		}
+	}
+	return out
 }

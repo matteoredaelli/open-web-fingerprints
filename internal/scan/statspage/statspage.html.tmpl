@@ -253,6 +253,42 @@ footer{margin:56px 0 40px;color:var(--mute);font-size:13px;border-top:1px solid 
   </section>
   {{end}}
 
+  {{with .Pages}}
+  <section>
+    <h2>Home pages</h2>
+    <p class="sub">What the {{.Sites}} HTML home pages declare and how they are built. These are facts about one page (it has a canonical link, an image without alt text), not marks of quality. Identifiers of analytics and tag services are counted by kind; no value is listed.</p>
+    <div class="two">
+      {{if .Declares}}<div class="card"><h3 style="margin-top:0">Declares</h3><div class="bars">{{range .Declares}}<div><span class="l" title="{{.Name}}">{{.Name}}</span><span class="bar"><i style="{{.Width}}"></i></span><span class="n">{{.Pct}}</span></div>{{end}}</div></div>{{end}}
+      {{if .Hygiene}}<div class="card"><h3 style="margin-top:0">How they are built</h3><div class="bars">{{range .Hygiene}}<div><span class="l" title="{{.Name}}">{{.Name}}</span><span class="bar"><i style="{{.Width}}"></i></span><span class="n">{{.Pct}}</span></div>{{end}}</div></div>{{end}}
+      {{if .Languages}}<div class="card"><h3 style="margin-top:0">Languages</h3><div class="bars">{{range .Languages}}<div><span class="l" title="{{.Name}}">{{.Name}}</span><span class="bar"><i style="{{.Width}}"></i></span><span class="n">{{.Pct}}</span></div>{{end}}</div></div>{{end}}
+      {{if .Identifiers}}<div class="card"><h3 style="margin-top:0">Identifiers by kind</h3><div class="bars">{{range .Identifiers}}<div><span class="l" title="{{.Name}}">{{.Name}}</span><span class="bar"><i style="{{.Width}}"></i></span><span class="n">{{.Pct}}</span></div>{{end}}</div></div>{{end}}
+      {{if .Freshness}}<div class="card"><h3 style="margin-top:0">Freshness</h3><div class="bars">{{range .Freshness}}<div><span class="l" title="{{.Name}}">{{.Name}}</span><span class="bar"><i style="{{.Width}}"></i></span><span class="n">{{.Pct}}</span></div>{{end}}</div></div>{{end}}
+    </div>
+  </section>
+  {{end}}
+
+  {{with .Delivery}}
+  <section>
+    <h2>Files and delivery</h2>
+    <p class="sub">Read with a few extra requests to the home page and to fixed paths. Shares are of the sites asked: {{.FilesSites}} for files, {{.DeliverySites}} for delivery. A file missing at its usual path may be somewhere else.</p>
+    <div class="two">
+      {{if .Files}}<div class="card"><h3 style="margin-top:0">Files</h3><div class="bars">{{range .Files}}<div><span class="l" title="{{.Name}}">{{.Name}}</span><span class="bar"><i style="{{.Width}}"></i></span><span class="n">{{.Pct}}</span></div>{{end}}</div></div>{{end}}
+      {{if .Delivery}}<div class="card"><h3 style="margin-top:0">Delivery</h3><div class="bars">{{range .Delivery}}<div><span class="l" title="{{.Name}}">{{.Name}}</span><span class="bar"><i style="{{.Width}}"></i></span><span class="n">{{.Pct}}</span></div>{{end}}</div></div>{{end}}
+    </div>
+  </section>
+  {{end}}
+
+  {{with .Hosting}}
+  <section>
+    <h2>Hosting</h2>
+    <p class="sub">The network that announces an address of the host, from a database file, for {{.Sites}} sites. A CDN or proxy hides where a site is run.</p>
+    <div class="two">
+      {{if .Networks}}<div class="card"><h3 style="margin-top:0">Networks</h3><div class="bars">{{range .Networks}}<div><span class="l" title="{{.Name}}">{{.Name}}</span><span class="bar"><i style="{{.Width}}"></i></span><span class="n">{{.Pct}}</span></div>{{end}}</div></div>{{end}}
+      {{if .Countries}}<div class="card"><h3 style="margin-top:0">Countries</h3><div class="bars">{{range .Countries}}<div><span class="l" title="{{.Name}}">{{.Name}}</span><span class="bar"><i style="{{.Width}}"></i></span><span class="n">{{.Pct}}</span></div>{{end}}</div></div>{{end}}
+    </div>
+  </section>
+  {{end}}
+
   <section>
     <h2>The run</h2>
     <div class="two">

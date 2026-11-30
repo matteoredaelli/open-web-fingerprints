@@ -52,7 +52,10 @@ func (a *lifecycleAcc) add(r *scan.Result, keep func(scan.Technology) bool) {
 		l := t.Lifecycle
 		if l == nil && a.doc != nil {
 			if as, ok := a.doc.Assess(t.ID, t.Version, r.ScannedAt); ok {
-				l = &scan.Lifecycle{Product: as.Product, Cycle: as.Cycle, Status: as.Status}
+				l = &scan.Lifecycle{Product: as.Product, Cycle: as.Cycle, Status: as.Status, Latest: as.Latest}
+				if b, ok := lifecycle.Behind(t.Version, as.Latest); ok {
+					l.BehindLatest = &b
+				}
 			}
 		}
 		if l == nil || lifecycleRank[l.Status] == 0 {
@@ -66,6 +69,12 @@ func (a *lifecycleAcc) add(r *scan.Result, keep func(scan.Technology) bool) {
 			a.byTech[t.Name] = s
 		}
 		s.Sites++
+		if l.BehindLatest != nil {
+			s.Compared++
+			if *l.BehindLatest {
+				s.Behind++
+			}
+		}
 		switch l.Status {
 		case lifecycle.StatusEOL:
 			s.EOL++

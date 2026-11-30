@@ -43,7 +43,13 @@ type Stats struct {
 	Lifecycle *StatsLifecycle `json:"lifecycle,omitempty"`
 	// ThirdParties is present when at least one reached site has a resource from another domain.
 	ThirdParties *StatsThirdParties `json:"third_parties,omitempty"`
-	Notes        []string           `json:"notes"`
+	// Pages is present when at least one reached site has an HTML home page.
+	Pages *StatsPages `json:"pages,omitempty"`
+	// Delivery is present only when the scans were made with --site-files or --delivery.
+	Delivery *StatsDelivery `json:"delivery,omitempty"`
+	// Hosting is present only when the scans were made with --asn.
+	Hosting *StatsHosting `json:"hosting,omitempty"`
+	Notes   []string      `json:"notes"`
 }
 
 // StatsSource says which registry the rules came from.
@@ -206,6 +212,10 @@ type StatLifecycleTech struct {
 	SecurityOnly int     `json:"security_only"`
 	Supported    int     `json:"supported"`
 	ShareEOL     float64 `json:"share_eol"`
+	// Compared is how many of the sites had a version that could be compared with the newest
+	// release of its line; Behind how many of those run an older release (a patch release behind).
+	Compared int `json:"compared"`
+	Behind   int `json:"behind_latest"`
 }
 
 // StatsThirdParties aggregates the resources the home pages load from other domains. Shares are
@@ -226,4 +236,46 @@ type StatsThirdParties struct {
 	// Listed counts sites with at least one third-party domain on a list of the category;
 	// present only when lists were used in the scans. The lists are the user's.
 	Listed []StatCount `json:"listed,omitempty"`
+}
+
+// StatsPages counts what the home pages declare and how they are built. Every share is of Sites,
+// the reached sites whose home page was HTML. They are facts about one page ("has a canonical
+// link"), not marks of quality, and no text or identifier of a site is in them: languages and
+// JSON-LD types are named only when enough sites have them, and identifiers only by kind.
+type StatsPages struct {
+	Sites int `json:"sites"`
+	// Declares counts what the page says about itself: lang, canonical, description, Open Graph,
+	// JSON-LD, hreflang alternates, a feed link, noindex, viewport, manifest, more than one h1.
+	Declares []StatCount `json:"declares"`
+	// Hygiene counts how the page is built: images without alt, mixed content, links that open a
+	// window without noopener, scripts that block the parser, forms (with a password field, to
+	// another domain, with an upload) and the Subresource Integrity of third-party scripts.
+	Hygiene []StatCount `json:"hygiene"`
+	// Languages are the primary language codes of the lang attribute.
+	Languages []StatCount `json:"languages"`
+	// JSONLDTypes are the types found in JSON-LD blocks.
+	JSONLDTypes []StatCount `json:"jsonld_types"`
+	// Identifiers counts sites by kind of analytics, advertising or tag identifier (never the value).
+	Identifiers []StatCount `json:"identifiers"`
+	// Freshness counts the copyright year in the footer against the year of the scan, and the
+	// newest feed entry; each is a weak sign.
+	Freshness []StatCount `json:"freshness"`
+}
+
+// StatsDelivery counts what --site-files and --delivery found. FilesSites and DeliverySites are the
+// denominators of Files and Delivery: the reached sites that were asked.
+type StatsDelivery struct {
+	FilesSites    int         `json:"files_sites"`
+	Files         []StatCount `json:"files"`
+	DeliverySites int         `json:"delivery_sites"`
+	Delivery      []StatCount `json:"delivery"`
+}
+
+// StatsHosting counts the networks and countries of the addresses of the hosts, from the
+// database the scans were given. Sites is the number of reached sites with an address in it: the
+// denominator of both lists, a site counted once per network and once per country.
+type StatsHosting struct {
+	Sites     int         `json:"sites"`
+	Networks  []StatCount `json:"networks"`
+	Countries []StatCount `json:"countries"`
 }

@@ -60,6 +60,10 @@ func TestScanWithLifecycle(t *testing.T) {
 	if l == nil || l.Cycle != "8.2" || l.Status != lifecycle.StatusSecurityOnly || l.EOL != "2026-12-31" || l.EOAS != "2024-12-31" || l.Product != "php" {
 		t.Fatalf("PHP lifecycle: %+v", l)
 	}
+	// 8.2.1 is a patch release behind the newest of its line.
+	if l.Latest == "" || l.BehindLatest == nil || !*l.BehindLatest {
+		t.Errorf("PHP 8.2.1 must be behind %q: %+v", l.Latest, l)
+	}
 	ref := res.LifecycleSource
 	if ref == nil || ref.Source != "endoflife-date" || ref.License != "MIT" || ref.Redistributable != "unreviewed" || ref.Revision == "" || ref.Notice == "" {
 		t.Errorf("lifecycle source: %+v", ref)

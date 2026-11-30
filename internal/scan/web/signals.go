@@ -86,6 +86,11 @@ func ExtractSignals(body []byte, base string) Signals {
 		}
 	}
 	walk(doc)
+	for _, id := range PageIdentifiers(body, "") {
+		if id.Kind != IDGoogleAnalytics && id.Kind != IDGoogleTag && id.Kind != IDGoogleAds {
+			ids[id.Kind+":"+id.Value] = true // an account of an advertising or analytics service
+		}
+	}
 	for id := range ids {
 		s.IDs = append(s.IDs, id)
 	}

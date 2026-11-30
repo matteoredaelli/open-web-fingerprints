@@ -43,6 +43,7 @@ func newScanCmd() *cobra.Command {
 	var friendsMax int
 	var noDNS, noFavicon, verbose, allHeaders bool
 	var htmlOut string
+	var ex extraFlags
 	c := &cobra.Command{
 		Use:   "scan <url>",
 		Short: "Scan a site: technologies with their evidence, links, domains, social profiles, contacts",
@@ -92,6 +93,9 @@ func newScanCmd() *cobra.Command {
 			opt.Related, opt.RelatedMax, opt.RelatedTLDs = related, relatedMax, tlds
 			opt.Active, opt.ActiveMax = active, activeMax
 			opt.Checks = doChecks
+			if err := ex.applyTo(&opt); err != nil {
+				return err
+			}
 			opt.Browser, opt.BrowserPath, opt.BrowserTimeout = useBrowser, chrome, browserTimeout
 			n.applyTo(&opt)
 			opt.DropHeaders = dropList(allHeaders)
@@ -131,6 +135,7 @@ func newScanCmd() *cobra.Command {
 	tf.add(c)
 	c.Flags().IntVar(&relatedMax, "related-max", cfg.Related.Max, "most candidate domains to read with --related")
 	c.Flags().BoolVar(&doChecks, "checks", false, "also review the security headers and cookies of the first page and, with DNS, the mail records of the domain (SPF, DMARC, DKIM, MX, NS; no extra HTTP request; see docs/owfscan.md)")
+	ex.add(c)
 	c.Flags().BoolVar(&active, "active", false, "also send the probes a reviewer approved (GET to fixed paths of the site, robots.txt honoured; see `owf probe --help`)")
 	c.Flags().IntVar(&activeMax, "active-max", cfg.Active.Max, "most probe requests to send with --active")
 	c.Flags().BoolVar(&useBrowser, "browser", false, "also open the first page in headless Chrome, to see global variables, XHR calls and the DOM after scripts ran (runs the page's JavaScript; see docs/owfscan.md)")
@@ -208,6 +213,7 @@ func printScan(cmd *cobra.Command, r *scan.Result, verbose bool) {
 	_ = w.Flush()
 	printLifecycle(out, r)
 	printThirdParties(out, r, verbose)
+	printPageExtras(out, r)
 	printExtracts(out, r)
 
 	fmt.Fprintf(out, "\nLINKS: %d to %d domains", len(r.Links), len(r.Domains))
@@ -259,6 +265,7 @@ func printScan(cmd *cobra.Command, r *scan.Result, verbose bool) {
 	}
 	if r.Checks != nil {
 		printChecks(cmd, r.Checks)
+		printSiteChecks(cmd.OutOrStdout(), r.Checks)
 	}
 	if a := r.Active; a != nil {
 		fmt.Fprintf(out, "\nPROBES: %d approved, %d sent, %d failed, %d not sent (%d disallowed by robots.txt, %d refused)\n", a.Approved, a.Sent, a.Failed, a.NotSent, a.Disallowed, a.Refused)
@@ -413,6 +420,14 @@ func printLifecycle(out io.Writer, r *scan.Result) {
 }
 
 func lifecycleText(l *scan.Lifecycle) string {
+	s := lifecycleStatus(l)
+	if l.BehindLatest != nil && *l.BehindLatest && l.Latest != "" {
+		s += "; the line has reached " + l.Latest
+	}
+	return s
+}
+
+func lifecycleStatus(l *scan.Lifecycle) string {
 	switch l.Status {
 	case "eol":
 		if l.EOL != "" {

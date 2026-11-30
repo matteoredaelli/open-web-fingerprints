@@ -100,6 +100,7 @@ func Compute(ctx context.Context, st *batch.Store, opt Options) (*scan.Stats, er
 	var perSite []int
 	var ck checksAcc
 	lc, tp := newLifecycleAcc(opt.Lifecycle), newThirdAcc()
+	pg, dl, hs := newPagesAcc(), newDeliveryAcc(), newHostingAcc()
 	var covSum float64
 	reached, withCert := 0, 0
 	statusN := map[int]int{}
@@ -205,6 +206,9 @@ func Compute(ctx context.Context, st *batch.Store, opt Options) (*scan.Stats, er
 			return t.Confidence >= opt.MinConfidence && !excl[strings.ToLower(t.Name)] && (!t.Generic || opt.IncludeGeneric)
 		})
 		tp.add(&r)
+		pg.add(&r)
+		dl.add(&r)
+		hs.add(&r)
 		seen := map[string]bool{}
 		for _, s := range r.Socials {
 			if !seen[s.Platform] {
@@ -346,6 +350,7 @@ func Compute(ctx context.Context, st *batch.Store, opt Options) (*scan.Stats, er
 	out.Checks = ck.result(opt)
 	out.Lifecycle = lc.result(opt)
 	out.ThirdParties = tp.result(opt)
+	out.Pages, out.Delivery, out.Hosting = pg.result(opt), dl.result(opt), hs.result(opt)
 	var pl []scan.StatPair
 	for k, n := range pairs {
 		if n >= opt.MinSites {
@@ -405,6 +410,18 @@ func Compute(ctx context.Context, st *batch.Store, opt Options) (*scan.Stats, er
 	if out.ThirdParties != nil {
 		out.Notes = append(out.Notes,
 			"Third parties are read from the HTML of the home page: what scripts load later is not counted. A script or frame can run code in the page; an image or a style sheet cannot. A domain is named only when enough sites load from it.")
+	}
+	if out.Pages != nil {
+		out.Notes = append(out.Notes,
+			fmt.Sprintf("Page figures are shares of the %d reached sites whose home page was HTML. They count what a page declares or contains (an image without alt, a form with a password field): facts to read, not marks of quality. Languages and JSON-LD types are named only when enough sites have them; identifiers of analytics and tag services are counted by kind, never listed.", out.Pages.Sites))
+	}
+	if out.Delivery != nil {
+		out.Notes = append(out.Notes,
+			fmt.Sprintf("Files and delivery are shares of the sites that were asked (%d for files, %d for delivery), read with a few extra GETs to the home page and fixed paths; a file absent at its usual path may be elsewhere.", out.Delivery.FilesSites, out.Delivery.DeliverySites))
+	}
+	if out.Hosting != nil {
+		out.Notes = append(out.Notes,
+			fmt.Sprintf("Hosting is the network that announces an address of the host, from a database file, for the %d sites that have one: a CDN or a proxy hides where the site is run.", out.Hosting.Sites))
 	}
 	return out, nil
 }

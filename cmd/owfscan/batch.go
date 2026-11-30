@@ -44,6 +44,7 @@ func newBatchRunCmd() *cobra.Command {
 	var rate float64
 	var timeout time.Duration
 	var retry, noDNS, noFavicon, quiet, doChecks bool
+	var ex extraFlags
 	c := &cobra.Command{
 		Use:   "run <list>",
 		Short: "Add the sites of a list to the file and scan those not yet done",
@@ -105,6 +106,9 @@ func newBatchRunCmd() *cobra.Command {
 			(&netFlags{timeout: cfg.Fetch.Timeout.D(), maxAge: cfg.Fetch.MaxAge.D(), cacheDir: cfg.Fetch.CacheDir}).applyTo(&opt)
 			opt.DNS = !noDNS
 			opt.Checks = doChecks
+			if err := ex.applyTo(&opt); err != nil {
+				return err
+			}
 			if lifecycleFile != "" {
 				if opt.Lifecycle, err = client.LoadLifecycle(lifecycleFile); err != nil {
 					return err
@@ -152,6 +156,7 @@ func newBatchRunCmd() *cobra.Command {
 	c.Flags().BoolVar(&retry, "retry-failed", false, "scan again the sites that failed")
 	c.Flags().BoolVar(&noDNS, "no-dns", false, "do not look up DNS records")
 	c.Flags().BoolVar(&noFavicon, "no-favicon", false, "do not fetch the favicon")
+	ex.add(c)
 	c.Flags().BoolVar(&doChecks, "checks", false, "also review headers, connection and mail records of each site, and read robots.txt and /.well-known/security.txt (up to two more GETs per site; robots.txt honoured); the statistics then include them")
 	c.Flags().StringVar(&lifecycleFile, "lifecycle", "", "lifecycle file (`owf lifecycle build`): store the support status of each detected version (a lookup; `stats --lifecycle` can also add it later)")
 	c.Flags().StringArrayVar(&extract, "extract", nil, "read the text of the elements a CSS selector matches on every page (repeatable, at most 10), e.g. h1; kept in the stored results, never in the statistics")

@@ -572,6 +572,18 @@
     },
     "checks": {
       "$ref": "#/$defs/checks"
+    },
+    "identifiers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/identifier"
+      }
+    },
+    "freshness": {
+      "$ref": "#/$defs/freshness"
+    },
+    "legal": {
+      "$ref": "#/$defs/legal"
     }
   },
   "$defs": {
@@ -647,6 +659,12 @@
         },
         "facts": {
           "$ref": "#/$defs/page_facts"
+        },
+        "hygiene": {
+          "$ref": "#/$defs/hygiene"
+        },
+        "encoding": {
+          "type": "string"
         }
       }
     },
@@ -668,6 +686,12 @@
             "items": {
               "type": "string"
             }
+          }
+        },
+        "asn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/host_asn"
           }
         },
         "tls": {
@@ -801,6 +825,529 @@
         },
         "latest": {
           "type": "string"
+        },
+        "behind_latest": {
+          "type": "boolean"
+        }
+      }
+    },
+    "hygiene": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Counts of how one page is built, read from its HTML. Facts, not a score.",
+      "required": [
+        "images",
+        "scripts",
+        "blank_without_noopener",
+        "mixed_content",
+        "viewport",
+        "manifest",
+        "icons"
+      ],
+      "properties": {
+        "images": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "total",
+            "no_alt",
+            "lazy",
+            "modern_format"
+          ],
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "no_alt": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "lazy": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "modern_format": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "scripts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "total",
+            "third_party",
+            "third_party_sri",
+            "async",
+            "defer",
+            "blocking",
+            "inline"
+          ],
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "third_party": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "third_party_sri": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "async": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "defer": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "blocking": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "inline": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "blank_without_noopener": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mixed_content": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "viewport": {
+          "type": "boolean"
+        },
+        "manifest": {
+          "type": "boolean"
+        },
+        "icons": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "forms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "method",
+              "external",
+              "password",
+              "upload",
+              "fields"
+            ],
+            "properties": {
+              "method": {
+                "enum": [
+                  "get",
+                  "post"
+                ]
+              },
+              "domain": {
+                "type": "string"
+              },
+              "external": {
+                "type": "boolean"
+              },
+              "password": {
+                "type": "boolean"
+              },
+              "upload": {
+                "type": "boolean"
+              },
+              "fields": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "identifier": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An analytics, advertising or tag identifier found in a page's source.",
+      "required": [
+        "kind",
+        "value"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "google_analytics",
+            "google_tag_manager",
+            "google_ads",
+            "google_adsense",
+            "facebook_pixel",
+            "hotjar",
+            "microsoft_clarity",
+            "matomo"
+          ]
+        },
+        "value": {
+          "type": "string"
+        },
+        "page": {
+          "type": "string"
+        }
+      }
+    },
+    "freshness": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Signs of how recently the site was maintained. Each is weak on its own.",
+      "required": [],
+      "properties": {
+        "copyright_year": {
+          "type": "integer",
+          "minimum": 1990,
+          "maximum": 2200
+        },
+        "last_modified": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "feed_latest": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "sitemap_lastmod": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        }
+      }
+    },
+    "legal": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "VAT numbers and policy links read from the pages; present only with --legal.",
+      "required": [],
+      "properties": {
+        "vat": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "url"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "privacy",
+                  "cookies",
+                  "terms",
+                  "imprint"
+                ]
+              },
+              "url": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "host_asn": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The network of an address, from a database the user gave.",
+      "required": [
+        "ip",
+        "asn"
+      ],
+      "properties": {
+        "ip": {
+          "type": "string"
+        },
+        "asn": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "org": {
+          "type": "string"
+        },
+        "country": {
+          "type": "string"
+        }
+      }
+    },
+    "file_check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "present"
+      ],
+      "properties": {
+        "present": {
+          "type": "boolean"
+        },
+        "url": {
+          "type": "string"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "entries": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sellers": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "site_files": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Files a site publishes at fixed paths (--site-files).",
+      "required": [],
+      "properties": {
+        "sitemap": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "present",
+            "index",
+            "sitemaps",
+            "urls"
+          ],
+          "properties": {
+            "present": {
+              "type": "boolean"
+            },
+            "url": {
+              "type": "string"
+            },
+            "index": {
+              "type": "boolean"
+            },
+            "sitemaps": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "urls": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "truncated": {
+              "type": "boolean"
+            },
+            "lastmod_min": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "lastmod_max": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "languages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "note": {
+              "type": "string"
+            }
+          }
+        },
+        "ads_txt": {
+          "$ref": "#/$defs/file_check"
+        },
+        "llms_txt": {
+          "$ref": "#/$defs/file_check"
+        },
+        "humans_txt": {
+          "$ref": "#/$defs/file_check"
+        },
+        "feed": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "url",
+            "present",
+            "items"
+          ],
+          "properties": {
+            "url": {
+              "type": "string"
+            },
+            "present": {
+              "type": "boolean"
+            },
+            "format": {
+              "enum": [
+                "rss",
+                "atom"
+              ]
+            },
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "latest": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "oldest": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "truncated": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "delivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How the site answers on http://, on its other host name and with compression (--delivery).",
+      "required": [
+        "ipv4",
+        "ipv6",
+        "cache"
+      ],
+      "properties": {
+        "http": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "hops",
+            "to_https",
+            "redirect",
+            "permanent"
+          ],
+          "properties": {
+            "status": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "final": {
+              "type": "string"
+            },
+            "hops": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "to_https": {
+              "type": "boolean"
+            },
+            "redirect": {
+              "type": "boolean"
+            },
+            "permanent": {
+              "type": "boolean"
+            },
+            "error": {
+              "type": "string"
+            }
+          }
+        },
+        "alternate": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "host",
+            "status",
+            "redirects",
+            "serves_content",
+            "resolves"
+          ],
+          "properties": {
+            "host": {
+              "type": "string"
+            },
+            "status": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "redirects": {
+              "type": "boolean"
+            },
+            "serves_content": {
+              "type": "boolean"
+            },
+            "final": {
+              "type": "string"
+            },
+            "resolves": {
+              "type": "boolean"
+            },
+            "error": {
+              "type": "string"
+            }
+          }
+        },
+        "compression": {
+          "type": "string"
+        },
+        "better_compression": {
+          "type": "string"
+        },
+        "ipv4": {
+          "type": "boolean"
+        },
+        "ipv6": {
+          "type": "boolean"
+        },
+        "cache": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cache_control",
+            "no_store",
+            "etag",
+            "last_modified",
+            "expires"
+          ],
+          "properties": {
+            "cache_control": {
+              "type": "boolean"
+            },
+            "max_age": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "no_store": {
+              "type": "boolean"
+            },
+            "etag": {
+              "type": "boolean"
+            },
+            "last_modified": {
+              "type": "boolean"
+            },
+            "expires": {
+              "type": "boolean"
+            }
+          }
         }
       }
     },
@@ -1529,6 +2076,12 @@
               }
             }
           }
+        },
+        "files": {
+          "$ref": "#/$defs/site_files"
+        },
+        "delivery": {
+          "$ref": "#/$defs/delivery"
         },
         "transport": {
           "type": "object",

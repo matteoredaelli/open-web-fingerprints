@@ -453,7 +453,9 @@
               "eol",
               "security_only",
               "supported",
-              "share_eol"
+              "share_eol",
+              "compared",
+              "behind_latest"
             ],
             "properties": {
               "name": {
@@ -479,11 +481,136 @@
                 "type": "number",
                 "minimum": 0,
                 "maximum": 1
+              },
+              "compared": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "behind_latest": {
+                "type": "integer",
+                "minimum": 0
               }
             }
           }
         },
         "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/count"
+          }
+        }
+      }
+    },
+    "pages": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What the home pages declare and how they are built; shares are of sites. Facts, not marks of quality.",
+      "required": [
+        "sites",
+        "declares",
+        "hygiene",
+        "languages",
+        "jsonld_types",
+        "identifiers",
+        "freshness"
+      ],
+      "properties": {
+        "sites": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "declares": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/count"
+          }
+        },
+        "hygiene": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/count"
+          }
+        },
+        "languages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/count"
+          }
+        },
+        "jsonld_types": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/count"
+          }
+        },
+        "identifiers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/count"
+          }
+        },
+        "freshness": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/count"
+          }
+        }
+      }
+    },
+    "delivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Files at fixed paths and delivery checks (--site-files, --delivery); each list has its own denominator.",
+      "required": [
+        "files_sites",
+        "files",
+        "delivery_sites",
+        "delivery"
+      ],
+      "properties": {
+        "files_sites": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/count"
+          }
+        },
+        "delivery_sites": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "delivery": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/count"
+          }
+        }
+      }
+    },
+    "hosting": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Networks and countries of the host addresses, from a database file (--asn).",
+      "required": [
+        "sites",
+        "networks",
+        "countries"
+      ],
+      "properties": {
+        "sites": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "networks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/count"
+          }
+        },
+        "countries": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/count"

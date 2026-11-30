@@ -41,6 +41,9 @@ func lifecycleBadge(l *scan.Lifecycle) (class, text, title string) {
 	if l.EOL != "" {
 		title += ", end of life " + l.EOL
 	}
+	if l.BehindLatest != nil && *l.BehindLatest && l.Latest != "" {
+		title += ". The line has reached " + l.Latest + ", so this is not its latest release"
+	}
 	title += ". The maintainers' calendar, not a verdict on this site."
 	return class, text, title
 }
@@ -56,6 +59,9 @@ func observations(r *scan.Result) []worthItem {
 			continue
 		}
 		name := strings.TrimSpace(t.Name + " " + t.Version)
+		if l.BehindLatest != nil && *l.BehindLatest && l.Status != "eol" {
+			note = append(note, worthItem{"", fmt.Sprintf("%s: the release line %s has reached %s.", name, l.Cycle, l.Latest)})
+		}
 		switch l.Status {
 		case "eol":
 			s := fmt.Sprintf("%s: release line %s has reached end of life", name, l.Cycle)

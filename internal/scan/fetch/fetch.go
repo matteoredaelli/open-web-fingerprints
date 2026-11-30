@@ -82,6 +82,10 @@ type Response struct {
 	Cached      bool
 	TLS         *scan.TLS
 	Proto       string // HTTP/1.1, HTTP/2.0
+	// Encoding is the content coding the server used for the body: "gzip" when the transport
+	// asked for it and decoded it, or the Content-Encoding of an answer to a request that named
+	// its own Accept-Encoding (whose body is then left coded). Empty: none.
+	Encoding string
 }
 
 // Fetcher fetches pages. It keeps cookies for the duration of a scan, so a
@@ -196,12 +200,25 @@ func Public(ip netip.Addr) bool {
 
 // Get fetches a URL and follows redirects.
 func (f *Fetcher) Get(ctx context.Context, rawURL string) (*Response, error) {
+	return f.get(ctx, rawURL, nil)
+}
+
+// GetWith is Get with extra request headers. It does not read or write the cache: the answer
+// depends on the headers. A request that sets Accept-Encoding gets the body as the server coded
+// it (not decoded), so the caller can see which coding the server chose.
+func (f *Fetcher) GetWith(ctx context.Context, rawURL string, header http.Header) (*Response, error) {
+	return f.get(ctx, rawURL, header)
+}
+
+func (f *Fetcher) get(ctx context.Context, rawURL string, extra http.Header) (*Response, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
 		return nil, fmt.Errorf("fetch: %q is not an http(s) URL", rawURL)
 	}
-	if r := f.fromCache(rawURL); r != nil {
-		return r, nil
+	if extra == nil {
+		if r := f.fromCache(rawURL); r != nil {
+			return r, nil
+		}
 	}
 	var chain []scan.Redirect
 	f.client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
@@ -223,6 +240,9 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string) (*Response, error) {
 	req.Header.Set("User-Agent", f.opt.UserAgent)
 	req.Header.Set("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
 	req.Header.Set("Accept-Language", "en;q=0.8,*;q=0.5")
+	for k, v := range extra {
+		req.Header[k] = v
+	}
 	start := f.opt.Now()
 	resp, err := f.client.Do(req)
 	if err != nil {
@@ -238,6 +258,11 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string) (*Response, error) {
 		SetCookies: resp.Header.Values("Set-Cookie"), ContentType: resp.Header.Get("Content-Type"),
 		Redirects: chain, FetchedAt: start.UTC(), Duration: f.opt.Now().Sub(start), Proto: resp.Proto,
 	}
+	if resp.Uncompressed {
+		r.Encoding = "gzip" // the transport asked for gzip and decoded it, and dropped the header
+	} else {
+		r.Encoding = strings.ToLower(resp.Header.Get("Content-Encoding"))
+	}
 	if int64(len(body)) > f.opt.MaxBody {
 		body, r.Truncated = body[:f.opt.MaxBody], true
 	}
@@ -245,7 +270,9 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string) (*Response, error) {
 	if resp.TLS != nil {
 		r.TLS = tlsInfo(resp.TLS)
 	}
-	f.toCache(r)
+	if extra == nil {
+		f.toCache(r)
+	}
 	return r, nil
 }
 
@@ -269,6 +296,6 @@ func (r *Response) Page() scan.Page {
 	return scan.Page{
 		URL: r.URL, FinalURL: r.FinalURL, Status: r.Status, ContentType: r.ContentType,
 		Bytes: len(r.Body), DurationMS: int(r.Duration.Milliseconds()), Redirects: r.Redirects,
-		Headers: h, Cached: r.Cached, Proto: r.Proto,
+		Headers: h, Cached: r.Cached, Proto: r.Proto, Encoding: r.Encoding,
 	}
 }

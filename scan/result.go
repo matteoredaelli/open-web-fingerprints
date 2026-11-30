@@ -77,8 +77,14 @@ type Result struct {
 	// ThirdParties are the other domains the pages load resources from (see ThirdParty); nil when
 	// there are none.
 	ThirdParties []ThirdParty `json:"third_parties,omitempty"`
-	Coverage     Coverage     `json:"coverage"`
-	Registry     RegistryRef  `json:"registry"`
+	// Identifiers are the analytics, advertising and tag identifiers found on the pages.
+	Identifiers []Identifier `json:"identifiers,omitempty"`
+	// Freshness gathers signs of how recently the site was maintained; nil when there are none.
+	Freshness *Freshness `json:"freshness,omitempty"`
+	// Legal is present only when it was asked for (--legal).
+	Legal    *Legal      `json:"legal,omitempty"`
+	Coverage Coverage    `json:"coverage"`
+	Registry RegistryRef `json:"registry"`
 	// LifecycleSource is present only when a lifecycle file was given (--lifecycle).
 	LifecycleSource *LifecycleRef `json:"lifecycle_source,omitempty"`
 	Warnings        []Warning     `json:"warnings"`
@@ -112,6 +118,10 @@ type Page struct {
 	Proto string `json:"proto,omitempty"`
 	// Facts are what the page says about itself (title, language, ...); nil when it is not HTML.
 	Facts *PageFacts `json:"facts,omitempty"`
+	// Hygiene counts how the page is built (images, scripts, forms...); nil when it is not HTML.
+	Hygiene *Hygiene `json:"hygiene,omitempty"`
+	// Encoding is the content coding of the response (gzip, br...); empty when none or not known.
+	Encoding string `json:"encoding,omitempty"`
 }
 
 // PageFacts are read from the HTML of one page, with no further request. The values are text
@@ -159,7 +169,9 @@ type Redirect struct {
 type Host struct {
 	IPs []string            `json:"ips,omitempty"`
 	DNS map[string][]string `json:"dns,omitempty"` // record type -> values
-	TLS *TLS                `json:"tls,omitempty"`
+	// ASN is the network of each address, present only when a database was given (--asn).
+	ASN []HostASN `json:"asn,omitempty"`
+	TLS *TLS      `json:"tls,omitempty"`
 }
 
 // TLS is the certificate presented by the host.
@@ -215,6 +227,10 @@ type Lifecycle struct {
 	EOAS   string `json:"eoas,omitempty"`
 	// Latest is the newest release of the line at the revision of the lifecycle file.
 	Latest string `json:"latest,omitempty"`
+	// BehindLatest is true when the detected version is older than Latest: a newer release of the
+	// same line exists (a patch release, since the line is the same). Absent when the version could
+	// not be compared with it.
+	BehindLatest *bool `json:"behind_latest,omitempty"`
 }
 
 // LifecycleRef says where the lifecycle dates of a result come from.
@@ -509,6 +525,10 @@ type Checks struct {
 	Transport *TransportCheck `json:"transport,omitempty"`
 	// Policies are the site's published statements: robots.txt and security.txt.
 	Policies *Policies `json:"policies,omitempty"`
+	// Files are the sitemap, ads.txt, llms.txt and humans.txt (--site-files).
+	Files *SiteFiles `json:"files,omitempty"`
+	// Delivery is how the site answers on http://, on its other host name, and with compression (--delivery).
+	Delivery *Delivery `json:"delivery,omitempty"`
 }
 
 // TransportCheck reviews the connection of the first response.

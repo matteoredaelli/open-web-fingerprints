@@ -133,6 +133,7 @@ type view struct {
 	PageSays                               []glance
 	Extracts                               []extractView
 	ThirdParties                           []tpRow
+	Details                                []detailGroup
 	Socials                                []socialView
 	Contacts                               []contactView
 	Domains                                []domainBar
@@ -422,6 +423,7 @@ func build(r *scan.Result, opt Options) view {
 	v.PageSays = pageSays(r)
 	v.Extracts = extractViews(r)
 	v.ThirdParties = thirdPartyRows(r)
+	v.Details = details(r)
 
 	// People and places.
 	for _, s := range r.Socials {

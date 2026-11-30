@@ -65,6 +65,9 @@ type view struct {
 	Checks                          *checksView
 	Lifecycle                       *lifecycleView
 	Third                           *thirdView
+	Pages                           *pagesView
+	Delivery                        *deliveryView
+	Hosting                         *hostingView
 }
 
 // lifecycleView is the "Support status" part of the page.
@@ -86,6 +89,24 @@ type thirdView struct {
 	Sites, With, WithActive, Median int
 	Mean, WithPct, ActivePct        string
 	Domains, Active, Techs, Listed  []bar
+}
+
+// pagesView is the "Home pages" part of the page.
+type pagesView struct {
+	Sites                                                int
+	Declares, Hygiene, Languages, Identifiers, Freshness []bar
+}
+
+// deliveryView is the "Files and delivery" part of the page.
+type deliveryView struct {
+	FilesSites, DeliverySites int
+	Files, Delivery           []bar
+}
+
+// hostingView is the "Hosting" part of the page.
+type hostingView struct {
+	Sites               int
+	Networks, Countries []bar
 }
 
 // checksView is the "Checks" part of the page.
@@ -252,6 +273,16 @@ func build(s *scan.Stats, opt Options) view {
 			tv.WithPct, tv.ActivePct = pct(float64(t.WithThirdParties)/den), pct(float64(t.WithActive)/den)
 		}
 		v.Third = tv
+	}
+	if p := s.Pages; p != nil {
+		v.Pages = &pagesView{Sites: p.Sites, Declares: counts(p.Declares, 0), Hygiene: counts(p.Hygiene, 0),
+			Languages: counts(p.Languages, 10), Identifiers: counts(p.Identifiers, 0), Freshness: counts(p.Freshness, 0)}
+	}
+	if d := s.Delivery; d != nil {
+		v.Delivery = &deliveryView{FilesSites: d.FilesSites, DeliverySites: d.DeliverySites, Files: counts(d.Files, 0), Delivery: counts(d.Delivery, 0)}
+	}
+	if h := s.Hosting; h != nil {
+		v.Hosting = &hostingView{Sites: h.Sites, Networks: counts(h.Networks, 15), Countries: counts(h.Countries, 15)}
 	}
 	return v
 }

@@ -259,3 +259,23 @@ func cookies(lines []string, https bool) []scan.CookieCheck {
 	}
 	return out
 }
+
+// Cache reads the caching headers of a response (names lower-cased, as Page.Headers has them).
+func Cache(h map[string]string) scan.CacheFacts {
+	c := scan.CacheFacts{}
+	cc := strings.ToLower(h["cache-control"])
+	c.CacheControl = cc != ""
+	c.NoStore = strings.Contains(cc, "no-store")
+	for _, d := range strings.Split(cc, ",") {
+		k, v, ok := strings.Cut(strings.TrimSpace(d), "=")
+		if ok && (k == "max-age" || (k == "s-maxage" && c.MaxAge == nil)) {
+			if n, err := strconv.Atoi(strings.Trim(v, `" `)); err == nil && n >= 0 {
+				c.MaxAge = &n
+			}
+		}
+	}
+	_, c.ETag = h["etag"]
+	_, c.LastModified = h["last-modified"]
+	_, c.Expires = h["expires"]
+	return c
+}
