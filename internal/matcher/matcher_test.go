@@ -138,6 +138,24 @@ func TestRenderVersion(t *testing.T) {
 			t.Errorf("renderVersion(%q) = %q, want %q", tpl, got, want)
 		}
 	}
+	// A branch that names a group is expanded: Wappalyzer writes "\1?\1:\2" for "the version is
+	// in group 1, or else in group 2". An empty group gives no version, not the text "\2".
+	for _, c := range []struct {
+		tpl    string
+		groups []string
+		want   string
+	}{
+		{`\1?\1:\2`, []string{"w", "", "3.4.1"}, "3.4.1"},
+		{`\1?\1:\2`, []string{"w", "2.0", "3.4.1"}, "2.0"},
+		{`\1?\1:\2`, []string{"w", "", ""}, ""},
+		{`\1?\1:\2`, []string{"w"}, ""},
+		{`\1?v\1:none`, []string{"w", "5"}, "v5"},
+		{`\1?GA4:`, []string{"w", "G-"}, "GA4"},
+	} {
+		if got := renderVersion(c.tpl, c.groups); got != c.want {
+			t.Errorf("renderVersion(%q, %q) = %q, want %q", c.tpl, c.groups, got, c.want)
+		}
+	}
 	if renderVersion(`\1`, nil) != "" || renderVersion(`\1?a:b`, nil) != "" {
 		t.Error("no groups, no version: a template that refers to a group has nothing to read")
 	}

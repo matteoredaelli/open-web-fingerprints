@@ -218,7 +218,7 @@ var (
 )
 
 // renderVersion expands a version_extract template: "\1" is capture group 1,
-// and "\1?a:b" is a if group 1 is not empty, else b.
+// and "\1?a:b" is a if group 1 is not empty, else b (each branch is expanded in turn).
 func renderVersion(tpl string, groups []string) string {
 	if tpl == "" {
 		return ""
@@ -238,13 +238,17 @@ func renderVersion(tpl string, groups []string) string {
 		}
 		return ""
 	}
-	if m := ternaryRE.FindStringSubmatch(tpl); m != nil {
-		if group(m[1]) != "" {
-			return m[2]
-		}
-		return m[3]
+	expand := func(t string) string {
+		return groupRE.ReplaceAllStringFunc(t, func(s string) string { return group(s[1:]) })
 	}
-	return groupRE.ReplaceAllStringFunc(tpl, func(s string) string { return group(s[1:]) })
+	if m := ternaryRE.FindStringSubmatch(tpl); m != nil {
+		// The chosen branch may name groups too: "\1?\1:\2" is group 1, or group 2 when 1 is empty.
+		if group(m[1]) != "" {
+			return expand(m[2])
+		}
+		return expand(m[3])
+	}
+	return expand(tpl)
 }
 
 // probeValues reads the recorded answer to a rule's probe. The target says what
