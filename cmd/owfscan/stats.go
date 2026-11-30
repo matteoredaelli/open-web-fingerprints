@@ -158,6 +158,10 @@ func printStats(cmd *cobra.Command, s *scan.Stats) {
 		section("LANGUAGES", p.Languages, 8)
 		section("IDENTIFIERS (kind only)", p.Identifiers, 8)
 		section("FRESHNESS", p.Freshness, 5)
+		if wt := p.Weight; wt != nil {
+			fmt.Fprintf(w, "SIZE AND SPEED\tMEDIAN\tP90\n  HTML bytes\t%d\t%d\n  first response ms\t%d\t%d\n  resources in the HTML\t%d\t%d\n  scripts\t%d\t%d\n  third-party scripts\t%d\t%d\n\n",
+				wt.HTMLBytes.Median, wt.HTMLBytes.P90, wt.ResponseMS.Median, wt.ResponseMS.P90, wt.Resources.Median, wt.Resources.P90, wt.Scripts.Median, wt.Scripts.P90, wt.ThirdScript.Median, wt.ThirdScript.P90)
+		}
 	}
 	if d := s.Delivery; d != nil {
 		if len(d.Files) > 0 {

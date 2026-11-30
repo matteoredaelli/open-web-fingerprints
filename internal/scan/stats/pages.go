@@ -5,6 +5,7 @@ package stats
 
 import (
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -24,6 +25,7 @@ type pagesAcc struct {
 	sites                           int
 	declares, hygiene, langs, types map[string]int
 	ids, fresh                      map[string]int
+	bytes, ms, res, scripts, third  []int
 }
 
 func newPagesAcc() *pagesAcc {
@@ -41,6 +43,7 @@ func (a *pagesAcc) add(r *scan.Result) {
 		return
 	}
 	a.sites++
+	a.weigh(r)
 	set := func(m map[string]int, name string, on bool) {
 		if on {
 			m[name]++
@@ -120,13 +123,61 @@ func (a *pagesAcc) add(r *scan.Result) {
 	}
 }
 
+// weigh adds the size, time and resource counts of the first page.
+func (a *pagesAcc) weigh(r *scan.Result) {
+	p := r.Pages[0]
+	if p.Bytes <= 0 {
+		return
+	}
+	a.bytes = append(a.bytes, p.Bytes)
+	if !p.Cached && p.DurationMS > 0 {
+		a.ms = append(a.ms, p.DurationMS)
+	}
+	seen := map[string]bool{}
+	scripts := map[string]bool{}
+	for _, l := range r.Links {
+		if l.FoundIn != p.FinalURL || seen[l.URL] {
+			continue
+		}
+		switch {
+		case l.Kind == "script", l.Kind == "img", l.Kind == "iframe", l.Kind == "source",
+			l.Kind == "link" && strings.Contains(strings.ToLower(l.Rel), "stylesheet"):
+			seen[l.URL] = true
+			if l.Kind == "script" {
+				scripts[l.URL] = true
+			}
+		}
+	}
+	a.res = append(a.res, len(seen))
+	a.scripts = append(a.scripts, len(scripts))
+	n := 0
+	for _, tp := range r.ThirdParties {
+		n += tp.Resources["script"]
+	}
+	a.third = append(a.third, n)
+}
+
+func spread(v []int) scan.StatSpread {
+	if len(v) == 0 {
+		return scan.StatSpread{}
+	}
+	s := append([]int(nil), v...)
+	sort.Ints(s)
+	return scan.StatSpread{Median: s[len(s)/2], P90: s[min(len(s)-1, len(s)*9/10)]}
+}
+
 func (a *pagesAcc) result(opt Options) *scan.StatsPages {
 	if a.sites == 0 {
 		return nil
 	}
 	share := func(n int) float64 { return ratio(n, a.sites) }
 	l := func(m map[string]int, min int) []scan.StatCount { return topN(list2(m, min, share), opt.Top) }
-	return &scan.StatsPages{
+	var w *scan.StatsWeight
+	if len(a.bytes) > 0 {
+		w = &scan.StatsWeight{Sites: len(a.bytes), TimedSites: len(a.ms), HTMLBytes: spread(a.bytes), ResponseMS: spread(a.ms),
+			Resources: spread(a.res), Scripts: spread(a.scripts), ThirdScript: spread(a.third)}
+	}
+	return &scan.StatsPages{Weight: w,
 		Sites: a.sites, Declares: l(a.declares, 1), Hygiene: l(a.hygiene, 1),
 		Languages: l(a.langs, opt.MinSites), JSONLDTypes: l(a.types, opt.MinSites),
 		Identifiers: l(a.ids, 1), Freshness: l(a.fresh, 1),

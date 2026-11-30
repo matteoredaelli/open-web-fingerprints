@@ -721,6 +721,27 @@ of the owner. `owfscan stats` counts networks (named from `--min-sites` sites) a
 identifiers by kind, freshness), `delivery` (shares of the sites asked with `--site-files` and with
 `--delivery`) and `hosting`. A test checks that no title, identifier value or address reaches them.
 
+## Comparing, grouping and reviewing results
+
+- **`owfscan diff before.json after.json`** compares two results written by `scan --json`: technologies
+  and versions (and their support status), identifiers, third parties, linked domains, what the page says,
+  the host and certificate, the checks. Nothing is fetched. A difference is a fact about two observations
+  (an upgrade, a downgrade or another server answering); a note says when the registries or the domains differ.
+  `--json` gives the same as data.
+- **`owfscan cluster --db batch.db`** links the sites of a batch that share an identifier (Google Analytics,
+  Tag Manager, AdSense, Facebook pixel, Hotjar, Clarity, Matomo) or name the same organization in their
+  certificate; links chain (A-B and B-C make one group). Each group lists what links it. A key on more than
+  `--max-key-sites` (25) sites is ignored as too common and listed. It is evidence, not proof of ownership, and
+  it names sites: it is site-level data, kept apart from `stats`.
+- **`owfscan batch rules --db batch.db`** lists the registry rules that matched on most sites, with technology,
+  source and health. A rule on a large share of sites may be right or a false positive: it says where to look.
+  A scan is not a test, so the counts never change a rule's health. Evidence is capped per technology when scanning
+  (`--max-evidence`), so the counts are lower bounds.
+- **Size and speed in `stats`** (`pages.weight`): median and 90th percentile of the home HTML size, the time of the
+  first response (cached responses are left out), and the number of scripts, style sheets, images and frames its HTML
+  asks for. It is the page as the scanner got it (no JavaScript, nothing loaded) from one machine: to compare lists,
+  not to judge a site.
+
 ## Active probes (`--active`)
 
 Some rules need the answer to a request to a fixed path of the site: `/robots.txt`,

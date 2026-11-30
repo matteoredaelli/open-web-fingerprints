@@ -95,7 +95,10 @@ type thirdView struct {
 type pagesView struct {
 	Sites                                                int
 	Declares, Hygiene, Languages, Identifiers, Freshness []bar
+	Weight                                               []weightRow
 }
+
+type weightRow struct{ Name, Median, P90 string }
 
 // deliveryView is the "Files and delivery" part of the page.
 type deliveryView struct {
@@ -124,6 +127,8 @@ type hdrRow struct {
 	OK, Weak, Missing, Info string
 	OKW, WeakW, MissingW    template.CSS
 }
+
+func kb(n int) string { return fmt.Sprintf("%.0f KB", float64(n)/1000) }
 
 func pct(f float64) string { return fmt.Sprintf("%.1f%%", f*100) }
 
@@ -277,6 +282,15 @@ func build(s *scan.Stats, opt Options) view {
 	if p := s.Pages; p != nil {
 		v.Pages = &pagesView{Sites: p.Sites, Declares: counts(p.Declares, 0), Hygiene: counts(p.Hygiene, 0),
 			Languages: counts(p.Languages, 10), Identifiers: counts(p.Identifiers, 0), Freshness: counts(p.Freshness, 0)}
+		if w := p.Weight; w != nil {
+			v.Pages.Weight = []weightRow{
+				{"HTML size", kb(w.HTMLBytes.Median), kb(w.HTMLBytes.P90)},
+				{"First response", fmt.Sprintf("%d ms", w.ResponseMS.Median), fmt.Sprintf("%d ms", w.ResponseMS.P90)},
+				{"Scripts, style sheets, images, frames", fmt.Sprint(w.Resources.Median), fmt.Sprint(w.Resources.P90)},
+				{"Scripts", fmt.Sprint(w.Scripts.Median), fmt.Sprint(w.Scripts.P90)},
+				{"Third-party scripts", fmt.Sprint(w.ThirdScript.Median), fmt.Sprint(w.ThirdScript.P90)},
+			}
+		}
 	}
 	if d := s.Delivery; d != nil {
 		v.Delivery = &deliveryView{FilesSites: d.FilesSites, DeliverySites: d.DeliverySites, Files: counts(d.Files, 0), Delivery: counts(d.Delivery, 0)}

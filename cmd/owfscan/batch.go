@@ -33,7 +33,7 @@ func newBatchCmd() *cobra.Command {
 			"--browser, and the headers that change on every call are left out. A run can be stopped\n" +
 			"(Ctrl-C) and resumed: finished sites are not scanned again.",
 	}
-	c.AddCommand(newBatchRunCmd(), newBatchStatusCmd())
+	c.AddCommand(newBatchRunCmd(), newBatchStatusCmd(), newBatchRulesCmd())
 	return c
 }
 

@@ -515,6 +515,120 @@
         "freshness"
       ],
       "properties": {
+        "weight": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Size and speed of the home pages as the scanner got them (no JavaScript run); median and 90th percentile.",
+          "required": [
+            "sites",
+            "timed_sites",
+            "html_bytes",
+            "response_ms",
+            "resources",
+            "scripts",
+            "third_party_scripts"
+          ],
+          "properties": {
+            "sites": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "timed_sites": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "html_bytes": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "median",
+                "p90"
+              ],
+              "properties": {
+                "median": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "p90": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "response_ms": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "median",
+                "p90"
+              ],
+              "properties": {
+                "median": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "p90": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "resources": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "median",
+                "p90"
+              ],
+              "properties": {
+                "median": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "p90": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "scripts": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "median",
+                "p90"
+              ],
+              "properties": {
+                "median": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "p90": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "third_party_scripts": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "median",
+                "p90"
+              ],
+              "properties": {
+                "median": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "p90": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        },
         "sites": {
           "type": "integer",
           "minimum": 0

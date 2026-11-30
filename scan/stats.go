@@ -260,6 +260,30 @@ type StatsPages struct {
 	// Freshness counts the copyright year in the footer against the year of the scan, and the
 	// newest feed entry; each is a weak sign.
 	Freshness []StatCount `json:"freshness"`
+	// Weight is the size and speed of the home pages; nil when no page had them.
+	Weight *StatsWeight `json:"weight,omitempty"`
+}
+
+// StatsWeight gives the median and the 90th percentile of what a home page costs: the size of its
+// HTML, the time the first response took, and how many scripts, style sheets, images and frames the
+// HTML asks for. It is the page the scanner got (no JavaScript run, nothing loaded), from one
+// machine and one moment: a figure to compare lists with each other, not a measure of any site.
+type StatsWeight struct {
+	// Sites is the denominator of the byte and resource figures; TimedSites that of the times
+	// (a response read from the cache has no time).
+	Sites       int        `json:"sites"`
+	TimedSites  int        `json:"timed_sites"`
+	HTMLBytes   StatSpread `json:"html_bytes"`
+	ResponseMS  StatSpread `json:"response_ms"`
+	Resources   StatSpread `json:"resources"`
+	Scripts     StatSpread `json:"scripts"`
+	ThirdScript StatSpread `json:"third_party_scripts"`
+}
+
+// StatSpread is the median and the 90th percentile of a number over sites.
+type StatSpread struct {
+	Median int `json:"median"`
+	P90    int `json:"p90"`
 }
 
 // StatsDelivery counts what --site-files and --delivery found. FilesSites and DeliverySites are the

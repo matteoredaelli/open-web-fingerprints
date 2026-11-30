@@ -158,3 +158,44 @@ func TestLifecycleStatsCountsPatchLag(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestWeightStats(t *testing.T) {
+	ctx := context.Background()
+	st, err := batch.Open(ctx, filepath.Join(t.TempDir(), "b.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	_, _ = st.Add(ctx, []batch.Site{{Domain: "a.example", Rank: 1}, {Domain: "b.example", Rank: 2}, {Domain: "c.example", Rank: 3}})
+	mk := func(bytes, ms int, cached bool, nScripts int) []byte {
+		pg := scan.Page{Status: 200, FinalURL: "https://x.example/", Bytes: bytes, DurationMS: ms, Cached: cached, Facts: &scan.PageFacts{}}
+		r := scan.Result{SchemaVersion: scan.SchemaVersion, ScannedAt: time.Now(), Pages: []scan.Page{pg}, Registry: scan.RegistryRef{ContentSHA256: "sha256:a"}}
+		for i := 0; i < nScripts; i++ {
+			r.Links = append(r.Links, scan.Link{URL: "https://x.example/s" + string(rune('a'+i)) + ".js", Kind: "script", FoundIn: pg.FinalURL})
+		}
+		r.Links = append(r.Links, scan.Link{URL: "https://x.example/a.css", Kind: "link", Rel: "stylesheet", FoundIn: pg.FinalURL},
+			scan.Link{URL: "https://x.example/page", Kind: "a", FoundIn: pg.FinalURL},
+			scan.Link{URL: "https://x.example/other.js", Kind: "script", FoundIn: "https://x.example/other"})
+		b, _ := json.Marshal(r)
+		return b
+	}
+	_ = st.SaveDone(ctx, "a.example", 200, mk(1000, 100, false, 1), time.Now())
+	_ = st.SaveDone(ctx, "b.example", 200, mk(3000, 300, false, 3), time.Now())
+	_ = st.SaveDone(ctx, "c.example", 200, mk(2000, 50, true, 2), time.Now())
+	s, err := Compute(ctx, st, Options{MinSites: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := s.Pages.Weight
+	if w == nil || w.Sites != 3 || w.TimedSites != 2 || w.HTMLBytes.Median != 2000 || w.HTMLBytes.P90 != 3000 || w.ResponseMS.Median != 300 {
+		t.Fatalf("weight: %+v", w)
+	}
+	// Scripts 1,3,2 plus one style sheet each; links, and scripts of other pages, are not resources.
+	if w.Scripts.Median != 2 || w.Resources.Median != 3 || w.Resources.P90 != 4 {
+		t.Errorf("resources: %+v", w)
+	}
+	b, _ := json.Marshal(s)
+	if err := schemas.ValidateStats(b); err != nil {
+		t.Fatal(err)
+	}
+}
