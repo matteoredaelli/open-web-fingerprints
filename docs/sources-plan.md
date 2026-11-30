@@ -8,7 +8,8 @@ The rules that apply to every new source are in `AGENTS.md`: an extractor packag
 fixtures from a pinned revision and a `testdata/README.md` (licence notice), a contract test, a
 catalogue entry in `internal/builtin`, a short survey in `sources.md`, **real overlap measured
 before any claim of value**, `unreviewed` redistribution status until a human decides. CVE,
-vulnerability, misconfiguration and default-login content is out of scope.
+vulnerability, misconfiguration and default-login *templates* are out of scope (advisories are a
+separate lookup in the user's own feeds: `docs/vulnerabilities.md`).
 
 ## What was checked
 

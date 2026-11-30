@@ -190,7 +190,8 @@ Extractor: `internal/extractor/recog`. Snapshot `f1191e2`, 3.6 MB, refresh in
 about 2 s. Only the web databases are read: `http_servers`, `http_cookies`,
 `http_xpoweredby`, `http_wwwauth`, `http_header.x-fortisandbox-version`,
 `html_title` and `favicons`. The other 45 databases (SSH, SMTP, SNMP, DHCP,
-x509, JARM, ...) are not web data and are out of scope for now.
+x509, JARM, ...) are not web data and are out of scope for now. (The scanner has its own JARM
+fingerprint of a host, `--jarm`, which is not a registry rule; see `docs/owfscan.md`.)
 
 | | |
 |---|---|

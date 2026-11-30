@@ -347,3 +347,33 @@ func TestSPFMacroIncludeIsNotFollowed(t *testing.T) {
 		t.Log("provider recognised from the macro host") // pphosted.com is in the MX list only; fine either way
 	}
 }
+
+func TestIntegrityPolicyAndCORS(t *testing.T) {
+	find := func(hc *scan.HeaderChecks, name string) scan.HeaderCheck {
+		for _, c := range hc.Headers {
+			if c.Name == name {
+				return c
+			}
+		}
+		t.Fatalf("no check for %s", name)
+		return scan.HeaderCheck{}
+	}
+	for _, tc := range []struct {
+		name    string
+		headers map[string]string
+		header  string
+		want    string
+	}{
+		{"none", nil, "access-control-allow-origin", scan.CheckInfo},
+		{"star", map[string]string{"Access-Control-Allow-Origin": "*"}, "access-control-allow-origin", scan.CheckInfo},
+		{"star and credentials", map[string]string{"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Credentials": "true"}, "access-control-allow-origin", scan.CheckWeak},
+		{"null", map[string]string{"access-control-allow-origin": "null"}, "access-control-allow-origin", scan.CheckWeak},
+		{"one origin", map[string]string{"access-control-allow-origin": "https://app.example.org"}, "access-control-allow-origin", scan.CheckOK},
+		{"integrity policy", map[string]string{"integrity-policy": "blocked-destinations=(script)"}, "integrity-policy", scan.CheckOK},
+		{"no integrity policy", nil, "integrity-policy", scan.CheckInfo},
+	} {
+		if got := find(Headers("https://example.org/", tc.headers, nil), tc.header); got.Status != tc.want {
+			t.Errorf("%s: %+v, want %s", tc.name, got, tc.want)
+		}
+	}
+}

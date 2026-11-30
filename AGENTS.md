@@ -15,7 +15,7 @@ The scanner (`owfscan`: give it a URL, get a structured result with technologies
 links, linked domains and social profiles) is a **separate component** in this
 repository: its own binary (`cmd/owfscan`, no database) and public package
 (`scan/`). It reads a registry export and applies the rules. Go only, no Python
-layer. It makes only `GET`s, refuses non-public addresses (also after redirects)
+layer. It makes only `GET`s (the one exception is the opt-in `--jarm`: ten TLS ClientHellos that are never completed, no HTTP), refuses non-public addresses (also after redirects)
 and does not run probes. It does not refuse unreviewed sources (it repeats the
 export's notice). `internal/matcher` still exists only to test rules offline; the scanner
 may reuse its code, but do not grow the matcher itself into a scanner. Design
@@ -37,8 +37,19 @@ and plan: `docs/scan.md`.
   path is the maintainer's decision (`owf probe review`, with a note). The scanner sends
   a probe only if its path is approved **and** the scan asks for `--active`; it sends
   `GET` only, honours robots.txt with no override, pauses and caps the requests. It never
-  exploits and never authenticates. Out of scope: CVE, vulnerability, misconfiguration
-  and default-login templates.
+  exploits and never authenticates. Out of scope: exploit code, and CVE,
+  vulnerability, misconfiguration and default-login *templates* (no check that tests a site
+  for a flaw). Looking up the detected version in advisories from the user's own feeds is in
+  scope (`--vulns`, `docs/vulnerabilities.md`).
+- **No verdict on a site, but indices are allowed.** The scanner gives no risk grade, no
+  "secure/insecure", no single number for a site. It may give an *index* or an *ordering* (for
+  example by CISA KEV, by the feed's CVSS, by end of life, a count of findings of a kind) only
+  if the formula is fixed and documented, every component is visible in the result, the source
+  of each input is named, and it is labelled a priority index, not a measure of security.
+  Technology confidence stays the lowest explicit value (agreement does not raise it).
+- **An advisory is not a verdict.** `--vulns` says which published advisories list a detected
+  version as affected, with the feed's own severity and KEV flag, each with its source. It never
+  says a site is vulnerable, never judges a version it cannot compare, never ships a feed.
 - **One licence: GPL-3.0-or-later for all that the project writes** (code, `scan` and
   `schemas` packages, schemas, docs, cases). Decided by the maintainer; do not propose
   a second licence for part of it.
@@ -69,6 +80,7 @@ internal/extractor          Extractor contract, registry, contract tests
   wafw00f/                                             Python plugins read as data; no attack response
   cdncheck/                                            CNAME domains of CDN/WAF providers (`common` group only; IP ranges not read)
   fingerprinthub/                                      nuclei reading with its own root (nuclei.NewFor)
+internal/vuln               advisories (CVE) from the user's NVD/KEV files, keyed by CPE vendor:product, matched by version; `owf vuln build`; a dataset apart from the registry (`docs/vulnerabilities.md`)
 internal/lifecycle          support dates (endoflife.date) linked to technologies; `owf lifecycle build`; a dataset apart from the registry (`docs/lifecycle.md`)
 internal/normalizer         extraction -> domain (IDs, slugs, vendors, defaults)
 internal/reconciler         cross-source candidates, alias translation
@@ -83,8 +95,12 @@ internal/scan/thirdparty    other domains the pages load resources from (`third_
 internal/scan/fetch         guarded HTTP fetch with redirects, limits, disk cache
 internal/scan/observe       page -> matcher observation (favicon hashes, DNS, TLS)
 internal/scan/engine        applies a registry to an observation; coverage
-internal/scan/checks        `--checks`: header, connection, robots.txt/security.txt and mail-DNS review (fixed code, no score, opt-in; at most two extra GETs); also the parsers of `--site-files` (sitemap, ads.txt, llms.txt, humans.txt, feed: at most five GETs) and `--delivery` (http://, www/apex, compression: at most three GETs); all honour robots.txt, keep counts and dates, never addresses or people
+internal/scan/checks        `--checks`: header, connection, robots.txt/security.txt and mail-DNS review (fixed code, no verdict on the site, opt-in; at most two extra GETs); also the parsers of `--site-files` (sitemap, ads.txt, llms.txt, humans.txt, feed: at most five GETs) and `--delivery` (http://, www/apex, compression: at most three GETs); all honour robots.txt, keep counts and dates, never addresses or people
 internal/scan/scanner       a whole scan: observe, engine, web, result
+internal/scan/sbom          CycloneDX view of a result (components with CPE); pure
+internal/scan/formats       CSV and SARIF views of results; pure
+internal/scan/jarm          JARM TLS fingerprint (port of salesforce/jarm, BSD-3; hash equals the reference's)
+internal/scan/mcp           minimal MCP server (JSON-RPC over stdio); `owfscan mcp` gives it one tool, scan_site
 internal/scan/bot           crawler (`owfscan bot`): frontier in SQLite with leases, polite transport (rate, robots, backoff), run loop, revisit policy
 internal/scan/bot/blocklist block-list parsers (hosts, domains, adblock) and the reversed-label trie; pure
 internal/scan/asn           address -> AS number, organization, country from a database file the user gives (iptoasn TSV); none shipped
@@ -98,7 +114,7 @@ internal/export             schema-validated JSON with the redistribution guard
 internal/builtin            static catalogue of sources and extractors
 scan/                       public result types of the scanner
 scan/client                 public Go API of the scanner (Scan and its parts); the commands that fetch use only this. Keep it small: it is a promise to consumers
-schemas/                    public JSON Schemas (registry, validation cases, scan result, lifecycle)
+schemas/                    public JSON Schemas (registry, validation cases, scan result, lifecycle, vulnerabilities)
 validation/cases/           corpus of cases on real rules
 examples/  docs/  testdata under each package
 ```
@@ -140,8 +156,8 @@ before claiming value. Prefer sources with different data and clear licences.
 ## CLI
 
 `init`, `source list|info|refresh|review`, `import`, `technology list|show|set`,
- `vendor list|show|set`, `fingerprint list|validate|test|lint|correct`, `probe list|review`,
-`conflict list|show|resolve`, `export`, `verify`, `stats`, `lifecycle build` (support dates beside the registry; own schema `lifecycle`; refuses without `--include-unreviewed`; `owfscan scan|batch run|stats --lifecycle` read it: status of the release line of each detected version). `scan|batch run --list category=format:path` marks third-party domains with the user's lists. `scan|batch run --extract SELECTOR` reads CSS-selected text of every page; every page also has `facts` (title, h1, lang, ...): the site's text, untrusted, never in `stats`. Every page also has `hygiene` (counts of images, scripts, forms; facts, no score) and the result has `identifiers` (analytics and tag IDs; `stats` counts kinds, never values) and `freshness`. Opt-in, also on `batch run`: `--site-files`, `--delivery`, `--legal` (VAT numbers: personal data in some cases, off by default), `--asn FILE` (user's database; none shipped). `scan --depth` also gives a `crawl` report (coverage by section, problems, review of the pages read; `--from-sitemap`, `--languages`; slows down on 429/503, stops after three 403/429; `batch run` still reads home pages only) and `technologies[].pages`; with `--cache-dir` stale pages are revalidated (304). `owfscan diff a.json b.json` (what changed between two results), `owfscan cluster` (sites of a batch linked by shared identifiers or certificate organization: site-level, never in `stats`) and `owfscan batch rules` (how many sites each rule matched: where to look, never a change of health). `owfscan stats` (aggregates of a batch, schema `stats`, no site-level data). `owfscan batch run|status` (list of sites, home only, SQLite, resumable; `internal/scan/batch`). `owfscan report` (HTML, `internal/scan/report`: no script, escaped, deterministic). `owfscan` reads limits from `~/.config/owf/owfscan.toml` (`owfscan config init|show|path`; `internal/scan/config` is the one place for defaults; the file never enables contacts or lifts guards). `owfscan`:
+ `vendor list|show|set`, `fingerprint list|validate|test|lint|correct|deprecate`, `probe list|review`,
+`conflict list|show|resolve`, `export`, `verify`, `stats`, `vuln build` (advisories from NVD files you downloaded, with CISA KEV; refuses without `--include-unreviewed`; `owfscan scan|batch run --vulns` reads it), `lifecycle build` (support dates beside the registry; own schema `lifecycle`; refuses without `--include-unreviewed`; `owfscan scan|batch run|stats --lifecycle` read it: status of the release line of each detected version). `scan|batch run --list category=format:path` marks third-party domains with the user's lists. `scan|batch run --extract SELECTOR` reads CSS-selected text of every page; every page also has `facts` (title, h1, lang, ...): the site's text, untrusted, never in `stats`. Every page also has `hygiene` (counts of images, scripts, forms; facts) and the result has `identifiers` (analytics and tag IDs; `stats` counts kinds, never values) and `freshness`. Opt-in, also on `batch run`: `--site-files`, `--delivery`, `--legal` (VAT numbers: personal data in some cases, off by default), `--asn FILE` (user's database; none shipped). `scan --depth` also gives a `crawl` report (coverage by section, problems, review of the pages read; `--from-sitemap`, `--languages`; slows down on 429/503, stops after three 403/429; `batch run` still reads home pages only) and `technologies[].pages`; with `--cache-dir` stale pages are revalidated (304). `owfscan sbom|export` (CycloneDX, CSV, SARIF from a result; `batch export` also JSONL; filters `--tech --category --kev --min-cvss ...`, `--fields`, `--sort`: orderings, not a measure of security), `scan --screenshot FILE` (with `--browser`; `--browser-pages N` opens more pages of a crawl; `batch run --browser` too), `--jarm`, `owfscan mcp`. `owfscan diff a.json b.json` (what changed between two results), `owfscan cluster` (sites of a batch linked by shared identifiers or certificate organization: site-level, never in `stats`) and `owfscan batch rules` (how many sites each rule matched: where to look, never a change of health). `owfscan stats` (aggregates of a batch, schema `stats`, no site-level data). `owfscan batch run|status` (list of sites, home only, SQLite, resumable; `internal/scan/batch`). `owfscan report` (HTML, `internal/scan/report`: no script, escaped, deterministic). `owfscan` reads limits from `~/.config/owf/owfscan.toml` (`owfscan config init|show|path`; `internal/scan/config` is the one place for defaults; the file never enables contacts or lifts guards). `owfscan`:
 `scan`, `extract`, `links`, `social`, `observe`. `owfscan bot seed|run|status|exclude|filter` (the crawler: own `bot.db`, home pages only, `docs/bot.md`; block lists are the user's choice and none is shipped; `bot run` refuses to start without one unless `--no-filter`; robots.txt is never ignored; no probes; contacts are dropped before saving; the file cannot enable any of that). `refresh` fetches one commit
 with `git` (sparse, pinned by SHA) and imports it; `--dry-run` first.
 

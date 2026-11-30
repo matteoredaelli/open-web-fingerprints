@@ -89,7 +89,9 @@ type Result struct {
 	Registry RegistryRef `json:"registry"`
 	// LifecycleSource is present only when a lifecycle file was given (--lifecycle).
 	LifecycleSource *LifecycleRef `json:"lifecycle_source,omitempty"`
-	Warnings        []Warning     `json:"warnings"`
+	// AdvisorySource is present only when a vulnerabilities file was given (--vulns).
+	AdvisorySource *AdvisoryRef `json:"advisory_source,omitempty"`
+	Warnings       []Warning    `json:"warnings"`
 }
 
 // Target is what was asked for and where it led.
@@ -120,6 +122,8 @@ type Page struct {
 	Proto string `json:"proto,omitempty"`
 	// Facts are what the page says about itself (title, language, ...); nil when it is not HTML.
 	Facts *PageFacts `json:"facts,omitempty"`
+	// BodyHash fingerprints the response body; nil when the body is empty.
+	BodyHash *BodyHash `json:"body_hash,omitempty"`
 	// Hygiene counts how the page is built (images, scripts, forms...); nil when it is not HTML.
 	Hygiene *Hygiene `json:"hygiene,omitempty"`
 	// Encoding is the content coding of the response (gzip, br...); empty when none or not known.
@@ -127,6 +131,15 @@ type Page struct {
 	// Revalidated is true when the server confirmed (304) that a cached copy still held, so the
 	// body is the cached one.
 	Revalidated bool `json:"revalidated,omitempty"`
+}
+
+// BodyHash fingerprints the body of one response (the bytes as received, after decompression).
+// SHA256 is equal only for identical bodies. SimHash is a 64-bit locality-sensitive hash of the
+// words of the page (16 hex digits): the number of differing bits between two of them is small
+// for similar pages. Neither says anything about what the page contains.
+type BodyHash struct {
+	SHA256  string `json:"sha256"`
+	SimHash string `json:"simhash"`
 }
 
 // PageFacts are read from the HTML of one page, with no further request. The values are text
@@ -189,6 +202,11 @@ type TLS struct {
 	NotBefore time.Time `json:"not_before,omitzero"`
 	NotAfter  time.Time `json:"not_after,omitzero"`
 	DNSNames  []string  `json:"dns_names,omitempty"`
+	// JARM is the JARM fingerprint of the server's TLS stack (62 hex characters), present only
+	// when it was asked for (--jarm). It comes from ten TLS handshakes that are never completed
+	// and carries no HTTP. 62 zeros mean the server answered none of them. The same value on two
+	// hosts says that they set up TLS alike, which a shared CDN or load balancer also does.
+	JARM string `json:"jarm,omitempty"`
 }
 
 // Technology is something recognised on the target.
@@ -199,6 +217,11 @@ type Technology struct {
 	Vendor     string   `json:"vendor,omitempty"`
 	Version    string   `json:"version,omitempty"`
 	Categories []string `json:"categories,omitempty"`
+	// CPE are the registry's CPE 2.3 names of the technology, with the version field set to the
+	// detected version (or * when there is none, or when it cannot be written in a CPE). They are
+	// identifiers, to look the technology up in a vulnerability database or put it in an
+	// inventory. The scanner does not say whether any vulnerability applies.
+	CPE []string `json:"cpe,omitempty"`
 	// Generic is the registry's mark: the rules detect a signal that says little about the
 	// stack, not a product somebody chose. It is reported; statistics leave it out.
 	Generic bool `json:"generic,omitempty"`
@@ -218,6 +241,10 @@ type Technology struct {
 	// in a release line it knows. It is the maintainers' support calendar, not a verdict on this
 	// installation: a distribution may keep fixing a line its maintainers have dropped.
 	Lifecycle *Lifecycle `json:"lifecycle,omitempty"`
+	// Advisories is present only when a vulnerabilities file was given, the file knows the product
+	// and the detected version is a plain dotted number. It lists the advisories that name the
+	// version as affected. It is not a verdict on this installation (see AdvisoryRef.Notice).
+	Advisories *Advisories `json:"advisories,omitempty"`
 	// Pages is on how many of the pages read a rule of the technology matched; present only when
 	// more than one page was read. Compare it with the number of pages: fewer means it is in one
 	// part of the site only.
@@ -251,6 +278,58 @@ type LifecycleRef struct {
 	// Redistributable is the source's status (yes, no, unreviewed); Notice is repeated from the file.
 	Redistributable string `json:"redistributable"`
 	Notice          string `json:"notice,omitempty"`
+}
+
+// Advisories is the lookup of a detected version in a vulnerabilities file.
+type Advisories struct {
+	// Listed are the advisories that name the version as affected, newest ID first (an order
+	// with no meaning about importance). Empty when none does.
+	Listed []Advisory `json:"listed"`
+	// Unclear counts the advisories of the product that could not be judged: the version stops
+	// before a bound ("8.2" against "fixed in 8.2.5") or a bound has another form ("2023-10-10").
+	Unclear int `json:"unclear,omitempty"`
+}
+
+// Advisory is one published advisory that lists the detected version as affected.
+type Advisory struct {
+	ID        string `json:"id"`
+	Published string `json:"published,omitempty"`
+	// FixedIn is the first version after the affected range, when the feed says one.
+	FixedIn string `json:"fixed_in,omitempty"`
+	// Conditional is true when the feed lists the product only together with something else.
+	Conditional bool `json:"conditional,omitempty"`
+	// KnownExploited is true when the CISA KEV catalog lists the CVE (a fact about the CVE, not
+	// about this site).
+	KnownExploited bool `json:"known_exploited,omitempty"`
+	// Severity lists every assessment the feed carries, each with its source. None is chosen.
+	Severity []Severity `json:"severity,omitempty"`
+}
+
+// Severity is one CVSS assessment as a feed gives it.
+type Severity struct {
+	Source    string  `json:"source"`
+	Type      string  `json:"type"`
+	Version   string  `json:"version"`
+	Vector    string  `json:"vector"`
+	BaseScore float64 `json:"base_score"`
+	Rating    string  `json:"rating,omitempty"`
+}
+
+// AdvisoryRef says where the advisories of a result come from.
+type AdvisoryRef struct {
+	Sources []AdvisorySource `json:"sources"`
+	// Notice says what an advisory does and does not mean; repeated from the file.
+	Notice string `json:"notice"`
+}
+
+// AdvisorySource is one feed the advisories were copied from.
+type AdvisorySource struct {
+	Source          string `json:"source"`
+	URL             string `json:"url"`
+	Revision        string `json:"revision"`
+	Date            string `json:"date,omitempty"`
+	License         string `json:"license"`
+	Redistributable string `json:"redistributable"`
 }
 
 // Evidence is one matching rule and what it matched.
@@ -434,8 +513,42 @@ type Browser struct {
 	Blocked  int `json:"blocked"`
 	// TimedOut is true when the page had not settled in time: what had loaded was used.
 	TimedOut bool `json:"timed_out,omitempty"`
-	// Globals is how many of the global variables looked for were found.
+	// Globals is how many of the global variables looked for were found (first page).
 	Globals int `json:"globals_found"`
+	// Pages is how many pages were opened in the browser (the first, and more with
+	// --browser-pages). Requests and Blocked count all of them; Globals and Resources are the
+	// first page's.
+	Pages int `json:"pages,omitempty"`
+	// Resources are the hosts the page asked for while it loaded and ran, with the kinds of
+	// request. URLs are not kept. Compare InHTML to see what scripts added.
+	Resources []BrowserHost `json:"resources,omitempty"`
+	// Screenshot is set when a screenshot was asked for and taken.
+	Screenshot *Screenshot `json:"screenshot,omitempty"`
+}
+
+// BrowserHost is one host the browser made requests to.
+type BrowserHost struct {
+	Host   string `json:"host"`
+	Domain string `json:"domain"` // registrable domain
+	// Types counts the requests by kind: document, script, stylesheet, image, font, xhr, fetch,
+	// media, other.
+	Types map[string]int `json:"types"`
+	Count int            `json:"count"`
+	// InHTML is true when the page's own markup (before scripts ran) refers to the host. False
+	// means scripts, or a resource loaded by another one, brought it in.
+	InHTML bool `json:"in_html"`
+	// ThirdParty is true when the domain is not the site's own.
+	ThirdParty bool `json:"third_party"`
+}
+
+// Screenshot says where the screenshot of the first page was written. The image is not part of
+// the result: it shows what the site showed, including people and personal data in some cases.
+type Screenshot struct {
+	File  string `json:"file"`
+	Bytes int    `json:"bytes"`
+	// Width and Height are the viewport in pixels.
+	Width  int `json:"width"`
+	Height int `json:"height"`
 }
 
 // Friends is the outcome of looking for "friend" domains: sites that the target's home

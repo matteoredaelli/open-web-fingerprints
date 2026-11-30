@@ -33,9 +33,11 @@ func version() string {
 
 func newScanCmd() *cobra.Command {
 	n := &netFlags{}
-	var registry, minHealth, verifyCache, lifecycleFile string
+	var registry, minHealth, verifyCache, lifecycleFile, vulnsFile string
 	var lists, extract []string
 	var friends, related, useBrowser, active, doChecks bool
+	var screenshot string
+	var browserPages int
 	var tf tldFlags
 	var activeMax, relatedMax int
 	var chrome string
@@ -75,6 +77,11 @@ func newScanCmd() *cobra.Command {
 					return err
 				}
 			}
+			if vulnsFile != "" {
+				if opt.Vulns, err = client.LoadVulns(vulnsFile); err != nil {
+					return err
+				}
+			}
 			if len(lists) > 0 {
 				if opt.ThirdPartyLists, err = client.LoadThirdPartyLists(lists); err != nil {
 					return err
@@ -103,6 +110,17 @@ func newScanCmd() *cobra.Command {
 				return err
 			}
 			opt.Browser, opt.BrowserPath, opt.BrowserTimeout = useBrowser, chrome, browserTimeout
+			if screenshot != "" && !useBrowser {
+				return fmt.Errorf("--screenshot needs --browser")
+			}
+			if browserPages < 1 || browserPages > client.MaxBrowserPages {
+				return fmt.Errorf("--browser-pages must be between 1 and %d", client.MaxBrowserPages)
+			}
+			if browserPages > 1 && (!useBrowser || n.depth < 1) {
+				return fmt.Errorf("--browser-pages above 1 needs --browser and --depth 1 or more (there must be pages beyond the first)")
+			}
+			opt.BrowserPages = browserPages
+			opt.ScreenshotFile = screenshot
 			n.applyTo(&opt)
 			opt.DropHeaders = dropList(allHeaders)
 			opt.DNS = !noDNS
@@ -148,7 +166,9 @@ func newScanCmd() *cobra.Command {
 	c.Flags().BoolVar(&active, "active", false, "also send the probes a reviewer approved (GET to fixed paths of the site, robots.txt honoured; see `owf probe --help`)")
 	c.Flags().IntVar(&activeMax, "active-max", cfg.Active.Max, "most probe requests to send with --active")
 	c.Flags().BoolVar(&useBrowser, "browser", false, "also open the first page in headless Chrome, to see global variables, XHR calls and the DOM after scripts ran (runs the page's JavaScript; see docs/owfscan.md)")
+	c.Flags().IntVar(&browserPages, "browser-pages", 1, "with --browser and --depth, how many pages (the first included) are opened in the browser (1 to 5; each page costs a browser run)")
 	c.Flags().StringVar(&chrome, "chrome", envOr("OWFSCAN_CHROME", cfg.Browser.ChromePath), "Chrome or Chromium executable for --browser (env OWFSCAN_CHROME; default: the usual places)")
+	c.Flags().StringVar(&screenshot, "screenshot", "", "with --browser, write a PNG of the first page (1280x800) to this file; it shows what the site showed, so keep it as private as the page needs")
 	c.Flags().DurationVar(&browserTimeout, "browser-timeout", cfg.Browser.Timeout.D(), "time allowed to the browser for the page")
 	c.Flags().IntVar(&friendsMax, "friends-max", cfg.Friends.Max, "most candidate domains to look at with --friends")
 	c.Flags().StringVar(&verifyCache, "verify-cache", "", "where to remember that a registry file was verified (default: the user cache directory; \"off\" verifies every time)")
@@ -156,6 +176,7 @@ func newScanCmd() *cobra.Command {
 	c.Flags().StringArrayVar(&extract, "extract", nil, "read the text of the elements a CSS selector matches on every page (repeatable, at most 10), e.g. h1, h2::text, 'a.cta::attr(href)', 'meta[name=keywords]::attr(content)'; a selector only reads, nothing is executed")
 	c.Flags().StringArrayVar(&lists, "list", nil, "mark the third-party domains with a list of your own, category=format:path (repeatable), e.g. tracking=adblock:easyprivacy.txt; formats hosts, domains, adblock; the project ships no list (check the licence of yours)")
 	c.Flags().StringVar(&lifecycleFile, "lifecycle", os.Getenv("OWFSCAN_LIFECYCLE"), "lifecycle file written by `owf lifecycle build` (env OWFSCAN_LIFECYCLE): adds the support status of the release line of each detected version (a lookup; the dates are the maintainers' calendar, not a verdict on the site)")
+	c.Flags().StringVar(&vulnsFile, "vulns", os.Getenv("OWFSCAN_VULNS"), "vulnerabilities file written by `owf vuln build` (env OWFSCAN_VULNS): lists the published advisories (CVE) that name each detected version as affected (a lookup in your feeds; not a verdict on the site: see the notice in the result)")
 	c.Flags().StringVar(&minHealth, "min-health", "", "use only rules at least this healthy: broken (all, default), degraded, unknown, ok")
 	c.Flags().BoolVar(&noDNS, "no-dns", false, "do not look up DNS records")
 	c.Flags().BoolVar(&noFavicon, "no-favicon", false, "do not fetch the favicon")
@@ -230,6 +251,7 @@ func printScan(cmd *cobra.Command, r *scan.Result, verbose bool) {
 	}
 	_ = w.Flush()
 	printLifecycle(out, r)
+	printAdvisories(out, r)
 	printCrawl(out, r)
 	printThirdParties(out, r, verbose)
 	printPageExtras(out, r)
@@ -291,7 +313,8 @@ func printScan(cmd *cobra.Command, r *scan.Result, verbose bool) {
 	}
 	if r.Browser != nil {
 		b := r.Browser
-		fmt.Fprintf(out, "\nBROWSER: %s, %d requests (%d refused), %d global variables found%s\n", b.Version, b.Requests, b.Blocked, b.Globals, map[bool]string{true: ", timed out"}[b.TimedOut])
+		fmt.Fprintf(out, "\nBROWSER: %s, %d requests (%d refused), %d global variables found%s%s\n", b.Version, b.Requests, b.Blocked, b.Globals,
+			map[bool]string{true: fmt.Sprintf(", %d pages opened", b.Pages)}[b.Pages > 1], map[bool]string{true: ", timed out"}[b.TimedOut])
 	}
 	if r.Friends != nil {
 		printFriends(cmd, r.Friends)
@@ -436,6 +459,74 @@ func printLifecycle(out io.Writer, r *scan.Result) {
 	for _, l := range lines {
 		fmt.Fprintln(out, l)
 	}
+}
+
+// advisoryLines is how many advisories of a technology the text output names; the JSON has all.
+const advisoryLines = 5
+
+// printAdvisories lists the advisories that name the detected versions as affected, when a
+// vulnerabilities file was given. The JSON result has the complete list.
+func printAdvisories(out io.Writer, r *scan.Result) {
+	if r.AdvisorySource == nil {
+		return
+	}
+	var names []string
+	for _, s := range r.AdvisorySource.Sources {
+		names = append(names, fmt.Sprintf("%s @ %.12s", s.Source, s.Revision))
+	}
+	fmt.Fprintf(out, "\nADVISORIES (%s; published CVEs that list the version found as affected, not a verdict on this site)\n", strings.Join(names, ", "))
+	found := false
+	for _, t := range r.Technologies {
+		a := t.Advisories
+		if a == nil {
+			continue
+		}
+		found = true
+		kev := 0
+		for _, x := range a.Listed {
+			if x.KnownExploited {
+				kev++
+			}
+		}
+		line := fmt.Sprintf("  %s %s: %d listed", t.Name, t.Version, len(a.Listed))
+		if kev > 0 {
+			line += fmt.Sprintf(", %d in CISA KEV", kev)
+		}
+		if a.Unclear > 0 {
+			line += fmt.Sprintf(", %d that could not be judged (version too short or another scheme)", a.Unclear)
+		}
+		fmt.Fprintln(out, line)
+		for i, x := range a.Listed {
+			if i == advisoryLines {
+				fmt.Fprintf(out, "    ... and %d more (see the JSON result)\n", len(a.Listed)-i)
+				break
+			}
+			fmt.Fprintf(out, "    %s%s\n", x.ID, advisoryNote(x))
+		}
+	}
+	if !found {
+		fmt.Fprintln(out, "  no detected version is covered by the file")
+	}
+}
+
+func advisoryNote(x scan.Advisory) string {
+	var n []string
+	if x.KnownExploited {
+		n = append(n, "KEV")
+	}
+	if x.FixedIn != "" {
+		n = append(n, "fixed in "+x.FixedIn)
+	}
+	for _, s := range x.Severity {
+		n = append(n, fmt.Sprintf("CVSS %s %.1f (%s)", s.Version, s.BaseScore, s.Source))
+	}
+	if x.Conditional {
+		n = append(n, "only with other components")
+	}
+	if len(n) == 0 {
+		return ""
+	}
+	return "  " + strings.Join(n, "; ")
 }
 
 func lifecycleText(l *scan.Lifecycle) string {

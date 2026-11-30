@@ -17,20 +17,21 @@ import (
 // extraFlags are the options that add requests or files to a scan: --site-files, --delivery,
 // --legal and --asn. scan and batch share them.
 type extraFlags struct {
-	siteFiles, delivery, legal bool
-	asnFile                    string
+	siteFiles, delivery, legal, jarm bool
+	asnFile                          string
 }
 
 func (e *extraFlags) add(c *cobra.Command) {
 	c.Flags().BoolVar(&e.siteFiles, "site-files", false, "also read the sitemap, ads.txt, llms.txt, humans.txt and the first feed (up to five more GETs per site; robots.txt honoured; only counts and dates are kept)")
 	c.Flags().BoolVar(&e.delivery, "delivery", false, "also look at http://, the other form of the host name (www or not) and compression (up to three more GETs to the home page; robots.txt honoured)")
 	c.Flags().BoolVar(&e.legal, "legal", false, "also read VAT numbers and the links to privacy, cookie, terms and imprint pages (a VAT number can identify a person: off by default)")
+	c.Flags().BoolVar(&e.jarm, "jarm", false, "also take the JARM fingerprint of the server's TLS stack (ten TLS handshakes to the host that are never completed; no HTTP request; the address guard applies)")
 	c.Flags().StringVar(&e.asnFile, "asn", "", "database file that maps addresses to networks, in the format of iptoasn.com's ip2asn-combined.tsv (plain or .gz; the project ships none; nothing is fetched)")
 }
 
 // applyTo sets the options and loads the database, if one was named.
 func (e *extraFlags) applyTo(opt *client.Options) error {
-	opt.SiteFiles, opt.Delivery, opt.Legal = e.siteFiles, e.delivery, e.legal
+	opt.SiteFiles, opt.Delivery, opt.Legal, opt.JARM = e.siteFiles, e.delivery, e.legal, e.jarm
 	if e.asnFile != "" {
 		db, err := client.LoadASN(e.asnFile)
 		if err != nil {

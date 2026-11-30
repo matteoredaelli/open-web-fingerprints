@@ -240,6 +240,20 @@ footer{margin:56px 0 40px;color:var(--mute);font-size:13px;border-top:1px solid 
   </section>
   {{end}}
 
+  {{with .Advisories}}
+  <section>
+    <h2>Published advisories for the versions found</h2>
+    <p class="sub">CVEs that list a version the home pages show as affected ({{.Sources}}), looked up at scan time in the user's feeds. Not a verdict on a site: the version can be wrong, distributions backport fixes, and a configuration can make an advisory not apply. {{.WithListed}} of {{.Sites}} sites with a covered version ({{.ListedPct}}) have a listed advisory, {{.WithKEV}} ({{.KEVPct}}) one that CISA lists as exploited.</p>
+    <div class="two">
+      {{if .CVEs}}<div class="card"><h3 style="margin-top:0">Advisories on most sites</h3><div class="bars">{{range .CVEs}}<div><span class="l" title="{{.Name}}">{{.Name}}</span><span class="bar"><i style="{{.Width}}"></i></span><span class="n">{{.Pct}}</span></div>{{end}}</div></div>{{end}}
+      {{if .KEV}}<div class="card"><h3 style="margin-top:0">... listed in CISA KEV</h3><div class="bars">{{range .KEV}}<div><span class="l" title="{{.Name}}">{{.Name}}</span><span class="bar"><i style="{{.Width}}"></i></span><span class="n">{{.Pct}}</span></div>{{end}}</div></div>{{end}}
+    </div>
+    {{if .Techs}}<div class="card" style="margin-top:16px"><h3 style="margin-top:0">By technology</h3>
+      <table><tr><th>Technology</th><th>sites covered</th><th>with a listed advisory</th><th>with one in KEV</th></tr>{{range .Techs}}<tr><td>{{.Name}}</td><td>{{.Sites}}</td><td>{{.Listed}}</td><td>{{.KEV}}</td></tr>{{end}}</table></div>{{end}}
+    <p class="note">{{.Notice}}</p>
+  </section>
+  {{end}}
+
   {{with .Third}}
   <section>
     <h2>Third parties</h2>

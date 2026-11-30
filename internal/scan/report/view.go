@@ -37,6 +37,7 @@ type techView struct {
 	Width                          template.CSS
 	Categories                     string
 	LCClass, LCText, LCTitle       string // support status of the version, when a lifecycle file was used
+	ADVClass, ADVText, ADVTitle    string // published advisories for the version, when a vulnerabilities file was used
 }
 
 type group struct {
@@ -297,6 +298,7 @@ func build(r *scan.Result, opt Options) view {
 		}
 		tv.Width = widthCSS(tv.Confidence)
 		tv.LCClass, tv.LCText, tv.LCTitle = lifecycleBadge(t.Lifecycle)
+		tv.ADVClass, tv.ADVText, tv.ADVTitle = advisoryBadge(t.Advisories, t.Version)
 		for _, e := range t.Evidence {
 			if healthRank[e.Health] >= healthRank[tv.Health] {
 				tv.Health = e.Health

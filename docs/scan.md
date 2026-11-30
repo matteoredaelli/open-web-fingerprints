@@ -62,15 +62,18 @@ Taken with the maintainer, in the order they were made:
   and TLS of the host. Active probes of the registry (all `draft`, review
   `pending`) are never run; later, only with an explicit flag and only the ones
   with an approved safety review, rate limited, with an identifying
-  User-Agent. No exploitation, no login, no CVE checks. Scan targets you are
+  User-Agent. No exploitation, no login, no test for a flaw (a lookup of the detected
+  version in the user's own advisory feeds is allowed: `docs/vulnerabilities.md`). Scan targets you are
   allowed to scan.
 - **Say what was not done.** `coverage` counts the rules that could not be
   evaluated and why. About a quarter of the rules read JavaScript globals, which
   need a browser (deferred). A result never implies more than it observed.
-- **Evidence, not a score.** Every technology lists the rules that matched, the
+- **Evidence first; no verdict on a site.** Every technology lists the rules that matched, the
   `health` of each rule (most are `unknown`) and the source. Agreement between
   rules does not raise confidence, and sources with a common ancestor are not
-  independent.
+  independent. A priority index or an ordering over findings is allowed when its formula is
+  fixed and documented, its components are in the result and its inputs name their source
+  (`AGENTS.md`); a grade or a single number for a site is not.
 - **Redistribution travels along.** If the export contains unreviewed data, the
   result repeats the notice (it does not refuse to run: decision 5).
 - **Pure where possible.** Link and social extraction take HTML and return data,

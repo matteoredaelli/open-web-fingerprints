@@ -484,3 +484,35 @@ func TestRuleRemovedUpstreamIsNotApplied(t *testing.T) {
 		t.Fatalf("a rule still present in a source was dropped: %+v", o.Technologies)
 	}
 }
+
+func TestCPEWithVersion(t *testing.T) {
+	base := []string{"cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*", "not a cpe"}
+	got := CPEWithVersion(base, "1.25.3")
+	if len(got) != 1 || got[0] != "cpe:2.3:a:f5:nginx:1.25.3:*:*:*:*:*:*:*" {
+		t.Errorf("%v", got)
+	}
+	// Changing the version changes only that field; a value a CPE cannot carry gives *.
+	if g := CPEWithVersion(got, "1.26.0"); g[0] != "cpe:2.3:a:f5:nginx:1.26.0:*:*:*:*:*:*:*" {
+		t.Errorf("%v", g)
+	}
+	for _, v := range []string{"", "a:b", "GA4 beta", "1.0;rm"} {
+		if g := CPEWithVersion(base, v); g[0] != "cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*" {
+			t.Errorf("version %q: %v", v, g)
+		}
+	}
+}
+
+func TestTechnologyCarriesCPEWithTheDetectedVersion(t *testing.T) {
+	nginx := tech("tech_1", "nginx")
+	nginx.CPE = []string{"cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*"}
+	r := rule("fp_1", "tech_1", domain.ObsHTTPHeader, "Server", domain.OpRegex, `(?-i)^nginx/([\d.]+)`)
+	r.VersionExtract = `\1`
+	o := New(reg([]domain.Technology{nginx}, r)).Run(input(), Options{})
+	if n := o.Technologies[0]; len(n.CPE) != 1 || n.CPE[0] != "cpe:2.3:a:f5:nginx:1.25.3:*:*:*:*:*:*:*" {
+		t.Errorf("%v", n.CPE)
+	}
+	m := Merge([]Output{o}, 0)
+	if n := m.Technologies[0]; len(n.CPE) != 1 || !strings.Contains(n.CPE[0], ":1.25.3:") {
+		t.Errorf("merged: %v", n.CPE)
+	}
+}

@@ -111,3 +111,29 @@ func TestCorrectClearsVersionExtract(t *testing.T) {
 		t.Error("empty pattern accepted")
 	}
 }
+
+func TestDeprecateAndRestore(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	r := repoWithRule(t, domain.Fingerprint{ID: "fp_1", Observation: "html", Pattern: "webp", Operator: domain.OpRegex, Status: domain.StatusActive})
+	if _, err := DeprecateFingerprint(ctx, r, "fp_1", " ", now); err == nil {
+		t.Error("a reason is required")
+	}
+	f, err := DeprecateFingerprint(ctx, r, "fp_1", " matches any page with the word ", now)
+	if err != nil || f.Status != domain.StatusDeprecated || f.Deprecation.Reason != "matches any page with the word" || !f.Deprecation.At.Equal(now) {
+		t.Fatalf("%+v %v", f, err)
+	}
+	if _, err := DeprecateFingerprint(ctx, r, "fp_1", "again", now); err == nil {
+		t.Error("already deprecated")
+	}
+	f, err = RestoreFingerprint(ctx, r, "fp_1")
+	if err != nil || f.Status != domain.StatusActive || f.Deprecation != nil {
+		t.Fatalf("%+v %v", f, err)
+	}
+	if _, err := RestoreFingerprint(ctx, r, "fp_1"); err == nil {
+		t.Error("nothing to restore")
+	}
+	if _, err := DeprecateFingerprint(ctx, r, "fp_none", "x", now); err == nil {
+		t.Error("unknown rule")
+	}
+}

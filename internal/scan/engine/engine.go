@@ -13,6 +13,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -375,7 +376,8 @@ func (r *run) group(members []domain.Fingerprint) ([]matcher.Outcome, bool) {
 // build turns the matching rules of a technology into the result's record.
 func (r *run) build(t domain.Technology, hits []hit, o *Output) scan.Technology {
 	e := r.e
-	rec := scan.Technology{ID: string(t.ID), Slug: t.Slug, Name: t.Name, Vendor: e.vendors[t.VendorID], Generic: t.Generic}
+	rec := scan.Technology{ID: string(t.ID), Slug: t.Slug, Name: t.Name, Vendor: e.vendors[t.VendorID], Generic: t.Generic,
+		CPE: append([]string(nil), t.CPE...)}
 	for _, c := range t.CategoryIDs {
 		if n := e.categories[c]; n != "" {
 			rec.Categories = append(rec.Categories, n)
@@ -460,8 +462,32 @@ func (r *run) build(t domain.Technology, hits []hit, o *Output) scan.Technology 
 				Message: fmt.Sprintf("rules give different versions (%s); %s was chosen", strings.Join(vs, ", "), rec.Version), Ref: t.Slug})
 		}
 	}
+	rec.CPE = CPEWithVersion(rec.CPE, rec.Version)
 	return rec
 }
+
+// CPEWithVersion returns the CPE 2.3 names with the version field (the sixth) set to version,
+// or to * when there is none or when it holds characters a CPE value cannot carry without
+// escaping. A name that is not a formatted CPE 2.3 string is dropped. Calling it again with
+// another version changes only that field.
+func CPEWithVersion(cpes []string, version string) []string {
+	v := "*"
+	if version != "" && len(version) <= 64 && cpeVersion.MatchString(version) {
+		v = strings.ToLower(version)
+	}
+	var out []string
+	for _, c := range cpes {
+		parts := strings.Split(c, ":")
+		if len(parts) != 13 || parts[0] != "cpe" || parts[1] != "2.3" {
+			continue
+		}
+		parts[5] = v
+		out = append(out, strings.Join(parts, ":"))
+	}
+	return out
+}
+
+var cpeVersion = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
 // clip cuts a string to n characters without breaking a UTF-8 sequence.
 func clip(s string, n int) string {
@@ -545,6 +571,7 @@ func Merge(outs []Output, maxEvidence int) Output {
 				}
 			}
 			t.Version = best.v
+			t.CPE = CPEWithVersion(t.CPE, t.Version)
 			if len(distinct) > 1 {
 				var all []string
 				for v := range distinct {
@@ -627,6 +654,9 @@ func CollapseSameName(techs []scan.Technology, maxEvidence int) []scan.Technolog
 			if t.Version == "" {
 				t.Version = o.Version
 			}
+			if len(t.CPE) == 0 {
+				t.CPE = o.CPE
+			}
 			for _, ev := range o.Evidence {
 				if kk := ev.RuleID + "\x00" + ev.Page; !seenRule[kk] {
 					seenRule[kk] = true
@@ -644,6 +674,7 @@ func CollapseSameName(techs []scan.Technology, maxEvidence int) []scan.Technolog
 		if len(t.Evidence) > maxEvidence {
 			t.Evidence = t.Evidence[:maxEvidence]
 		}
+		t.CPE = CPEWithVersion(t.CPE, t.Version)
 		if len(same) > 0 {
 			same = unionStrings(same, nil)
 			filtered := same[:0]

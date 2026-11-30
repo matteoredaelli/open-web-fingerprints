@@ -85,3 +85,24 @@ func TestCorrectionSurvivesRefreshWhileUpstreamIsUnchanged(t *testing.T) {
 		}
 	})
 }
+
+func TestDeprecationSurvivesRefresh(t *testing.T) {
+	eachBackend(t, func(t *testing.T) {
+		p, repo := setup(t)
+		ctx := context.Background()
+		fsys := mapFS(t)
+		editTechFile(t, fsys, "src/technologies/a.json", func(d map[string]map[string]any) {
+			d["Zeta"] = map[string]any{"cats": []int{1}, "website": "https://zeta.example", "cookies": map[string]string{"zeta": ""}}
+		})
+		run(t, p, fsys, "r1")
+		f := cookieRule(t, repo)
+		if _, err := curate.DeprecateFingerprint(ctx, repo, f.ID, "too generic", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		run(t, p, fsys, "r2")
+		g := cookieRule(t, repo)
+		if g.Status != domain.StatusDeprecated || g.Deprecation == nil || g.Deprecation.Reason != "too generic" {
+			t.Errorf("after refresh: %+v", g)
+		}
+	})
+}

@@ -142,3 +142,36 @@ func ValidateLifecycle(doc []byte) error {
 	}
 	return nil
 }
+
+//go:embed vulnerabilities.schema.json
+var vulnerabilitiesSchema []byte
+
+const vulnerabilitiesURL = "https://github.com/matteoredaelli/open-web-fingerprints/schemas/vulnerabilities.schema.json"
+
+// VulnerabilitiesSchema returns the raw JSON Schema of a vulnerabilities document.
+func VulnerabilitiesSchema() []byte { return append([]byte(nil), vulnerabilitiesSchema...) }
+
+// ValidateVulnerabilities validates a vulnerabilities document (`owf vuln build`) against its schema.
+func ValidateVulnerabilities(doc []byte) error {
+	schemaDoc, err := jsonschema.UnmarshalJSON(bytes.NewReader(vulnerabilitiesSchema))
+	if err != nil {
+		return fmt.Errorf("parse schema: %w", err)
+	}
+	c := jsonschema.NewCompiler()
+	c.AssertFormat()
+	if err := c.AddResource(vulnerabilitiesURL, schemaDoc); err != nil {
+		return fmt.Errorf("add schema: %w", err)
+	}
+	sch, err := c.Compile(vulnerabilitiesURL)
+	if err != nil {
+		return fmt.Errorf("compile schema: %w", err)
+	}
+	inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(doc))
+	if err != nil {
+		return fmt.Errorf("parse document: %w", err)
+	}
+	if err := sch.Validate(inst); err != nil {
+		return fmt.Errorf("validate: %w", err)
+	}
+	return nil
+}

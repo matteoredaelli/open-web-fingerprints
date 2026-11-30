@@ -246,3 +246,76 @@ func TestStatsNeverCarryPageTextOrExtracts(t *testing.T) {
 		}
 	}
 }
+
+func advResult(status int, techs []scan.Technology) []byte {
+	r := scan.Result{
+		SchemaVersion: scan.SchemaVersion, ScannedAt: time.Date(2026, 11, 22, 0, 0, 0, 0, time.UTC),
+		Pages: []scan.Page{{Status: status}}, Technologies: techs,
+		Coverage: scan.Coverage{RulesTotal: 10, RulesEvaluated: 6},
+		Registry: scan.RegistryRef{ContentSHA256: "sha256:abc", Sources: []string{"s"}},
+		AdvisorySource: &scan.AdvisoryRef{Notice: "not a verdict",
+			Sources: []scan.AdvisorySource{{Source: "nist-nvd", URL: "https://nvd.nist.gov", Revision: "abc", License: "x", Redistributable: "unreviewed"}}},
+	}
+	b, _ := json.Marshal(r)
+	return b
+}
+
+func atech(name, version string, ids ...string) scan.Technology {
+	t := ltech("tech_"+name, name, version)
+	t.Advisories = &scan.Advisories{Listed: []scan.Advisory{}}
+	for _, id := range ids {
+		t.Advisories.Listed = append(t.Advisories.Listed, scan.Advisory{ID: id, KnownExploited: id == "CVE-2021-0002"})
+	}
+	return t
+}
+
+func TestAdvisoryStats(t *testing.T) {
+	ctx := context.Background()
+	st, err := batch.Open(ctx, filepath.Join(t.TempDir(), "b.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	_, _ = st.Add(ctx, []batch.Site{{Domain: "a.example"}, {Domain: "b.example"}, {Domain: "c.example"}, {Domain: "d.example"}, {Domain: "e.example"}})
+	now := time.Now()
+	_ = st.SaveDone(ctx, "a.example", 200, advResult(200, []scan.Technology{atech("nginx", "1.18.0", "CVE-2021-0001", "CVE-2021-0002")}), now)
+	_ = st.SaveDone(ctx, "b.example", 200, advResult(200, []scan.Technology{atech("nginx", "1.19.0", "CVE-2021-0001")}), now)
+	_ = st.SaveDone(ctx, "c.example", 200, advResult(200, []scan.Technology{atech("nginx", "1.27.0")}), now)                 // covered, none listed
+	_ = st.SaveDone(ctx, "d.example", 200, siteResult(200, []scan.Technology{ltech("x", "Hugo", "0.1")}), now)               // no advisories at all
+	_ = st.SaveDone(ctx, "e.example", 403, advResult(403, []scan.Technology{atech("nginx", "1.1.0", "CVE-2021-0001")}), now) // not reached
+	s, err := Compute(ctx, st, Options{MinSites: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := s.Advisories
+	if a == nil || a.Sites != 3 || a.WithListed != 2 || a.WithKEV != 1 {
+		t.Fatalf("advisories: %+v", a)
+	}
+	if len(a.CVEs) != 1 || a.CVEs[0].Name != "CVE-2021-0001" || a.CVEs[0].Sites != 2 {
+		t.Errorf("a CVE seen on one site (CVE-2021-0002) must not be named: %+v", a.CVEs)
+	}
+	if len(a.KnownExploited) != 0 {
+		t.Errorf("a KEV CVE on one site must not be named: %+v", a.KnownExploited)
+	}
+	if len(a.Technologies) != 1 || a.Technologies[0].Name != "nginx" || a.Technologies[0].Sites != 3 || a.Technologies[0].WithListed != 2 || a.Technologies[0].WithKEV != 1 {
+		t.Errorf("technologies: %+v", a.Technologies)
+	}
+	b, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := schemas.ValidateStats(b); err != nil {
+		t.Fatalf("the statistics must satisfy the schema: %v", err)
+	}
+	// No site is named anywhere in the statistics.
+	for _, d := range []string{"a.example", "b.example", "c.example"} {
+		if containsStr(string(b), d) {
+			t.Errorf("%s leaked into the statistics", d)
+		}
+	}
+	// Without advisories in the results there is no block.
+	st2 := batchOf(t)
+	if s2, err := Compute(ctx, st2, Options{MinSites: 2}); err != nil || s2.Advisories != nil {
+		t.Errorf("no advisories were stored: %v %+v", err, s2.Advisories)
+	}
+}

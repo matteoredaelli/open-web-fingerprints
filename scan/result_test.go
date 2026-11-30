@@ -124,3 +124,32 @@ func TestInvalidResults(t *testing.T) {
 		t.Errorf("optional parts: %v", err)
 	}
 }
+
+// Advisories are optional; a result that has them must still satisfy the schema.
+func TestResultWithAdvisoriesIsValid(t *testing.T) {
+	b, err := os.ReadFile(examplePath) //nolint:gosec // repository example
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r scan.Result
+	if err := json.Unmarshal(b, &r); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Technologies) == 0 {
+		t.Skip("the example has no technology")
+	}
+	r.Technologies[0].Advisories = &scan.Advisories{Unclear: 1, Listed: []scan.Advisory{{
+		ID: "CVE-2021-23017", Published: "2021-06-01", FixedIn: "1.20.1", KnownExploited: true,
+		Severity: []scan.Severity{{Source: "nvd@nist.gov", Type: "Primary", Version: "3.1", Vector: "CVSS:3.1/AV:N", BaseScore: 7.7, Rating: "HIGH"}},
+	}}}
+	r.AdvisorySource = &scan.AdvisoryRef{Notice: "n", Sources: []scan.AdvisorySource{{
+		Source: "nist-nvd", URL: "https://nvd.nist.gov", Revision: "r", License: "x", Redistributable: "unreviewed",
+	}}}
+	out, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := schemas.ValidateScanResult(out); err != nil {
+		t.Fatalf("a result with advisories is invalid: %v", err)
+	}
+}

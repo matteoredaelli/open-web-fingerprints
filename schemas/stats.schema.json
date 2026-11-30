@@ -501,6 +501,129 @@
         }
       }
     },
+    "advisories": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Sites whose detected versions are named as affected by published advisories (looked up at scan time in the user's feeds). Not a verdict on a site.",
+      "required": [
+        "sources",
+        "sites",
+        "with_listed",
+        "with_kev",
+        "share_listed",
+        "share_kev",
+        "technologies",
+        "cves",
+        "known_exploited"
+      ],
+      "properties": {
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source",
+              "url",
+              "revision",
+              "license",
+              "redistributable"
+            ],
+            "properties": {
+              "source": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "string"
+              },
+              "date": {
+                "type": "string"
+              },
+              "license": {
+                "type": "string"
+              },
+              "redistributable": {
+                "enum": [
+                  "yes",
+                  "no",
+                  "unreviewed"
+                ]
+              }
+            }
+          }
+        },
+        "notice": {
+          "type": "string"
+        },
+        "sites": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "with_listed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "with_kev": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "share_listed": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "share_kev": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "technologies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "sites",
+              "with_listed",
+              "with_kev"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "sites": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "with_listed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "with_kev": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "cves": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/count"
+          }
+        },
+        "known_exploited": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/count"
+          }
+        }
+      }
+    },
     "pages": {
       "type": "object",
       "additionalProperties": false,

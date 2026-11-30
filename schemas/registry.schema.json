@@ -578,6 +578,9 @@
         "correction": {
           "$ref": "#/$defs/correction"
         },
+        "deprecation": {
+          "$ref": "#/$defs/deprecation"
+        },
         "provenance": {
           "type": "array",
           "minItems": 1,
@@ -741,6 +744,25 @@
         "review_note": {
           "type": "string",
           "description": "The reviewer's basis for the decision."
+        }
+      }
+    },
+    "deprecation": {
+      "type": "object",
+      "description": "A reviewer's decision to switch a rule off (status deprecated), with the reason.",
+      "additionalProperties": false,
+      "required": [
+        "reason",
+        "at"
+      ],
+      "properties": {
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
         }
       }
     },

@@ -124,6 +124,32 @@ func Headers(page string, headers map[string]string, setCookies []string) *scan.
 			return scan.CheckInfo, "optional, not set"
 		})
 	}
+	add("integrity-policy", func(v string, ok bool) (string, string) {
+		if !ok {
+			if _, has := h["integrity-policy-report-only"]; has {
+				return scan.CheckInfo, "only a report-only policy is set: it reports scripts without integrity metadata but blocks nothing"
+			}
+			return scan.CheckInfo, "optional: makes browsers refuse scripts that have no Subresource Integrity hash"
+		}
+		return scan.CheckOK, ""
+	})
+	add("access-control-allow-origin", func(v string, ok bool) (string, string) {
+		creds := strings.EqualFold(strings.TrimSpace(h["access-control-allow-credentials"]), "true")
+		switch v = strings.TrimSpace(v); {
+		case !ok:
+			return scan.CheckInfo, "not set: other sites cannot read responses from a browser (the default)"
+		case v == "*" && creds:
+			return scan.CheckWeak, "allows any origin and credentials: browsers refuse this combination, which shows a misconfiguration"
+		case strings.EqualFold(v, "null"):
+			return scan.CheckWeak, "allows the null origin, which pages in sandboxed frames and local files have"
+		case v == "*":
+			return scan.CheckInfo, "any site can read the response: fine for public content"
+		}
+		if creds {
+			return scan.CheckInfo, "one origin may read the response with credentials; whether other origins are echoed back needs a request with an Origin header, which was not made"
+		}
+		return scan.CheckOK, ""
+	})
 	for _, n := range []string{"server", "x-powered-by", "x-aspnet-version", "x-generator"} {
 		add(n, func(v string, ok bool) (string, string) {
 			switch {

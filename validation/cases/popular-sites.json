@@ -386,7 +386,7 @@
         "technology": "react",
         "observation": "script_url",
         "operator": "regex",
-        "pattern": "react(?:-dom)?[@/-]v?([\\d.]+).*?\\.js"
+        "pattern": "react(?:-dom)?[@/-]v?(\\d+(?:\\.\\d+)*)\\b.*?\\.js"
       },
       "input": {
         "scripts": [
@@ -404,7 +404,7 @@
         "technology": "react",
         "observation": "script_url",
         "operator": "regex",
-        "pattern": "react(?:-dom)?[@/-]v?([\\d.]+).*?\\.js"
+        "pattern": "react(?:-dom)?[@/-]v?(\\d+(?:\\.\\d+)*)\\b.*?\\.js"
       },
       "input": {
         "scripts": [

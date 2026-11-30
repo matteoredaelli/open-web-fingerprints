@@ -108,3 +108,42 @@ func fieldPtr(f *domain.Fingerprint, name string) *string {
 	}
 	return &f.Pattern
 }
+
+// DeprecateFingerprint switches a rule off: its status becomes deprecated, so the
+// matcher and the scanner skip it, and the reason and time are recorded. The rule keeps
+// its provenance and stays in the registry. Refreshes keep the decision.
+func DeprecateFingerprint(ctx context.Context, repo repository.Repository, id domain.FingerprintID, reason string, now time.Time) (domain.Fingerprint, error) {
+	if strings.TrimSpace(reason) == "" {
+		return domain.Fingerprint{}, errors.New("curate: a reason is required")
+	}
+	f, err := findFingerprint(ctx, repo, id)
+	if err != nil {
+		return domain.Fingerprint{}, err
+	}
+	if f.Status == domain.StatusDeprecated {
+		return domain.Fingerprint{}, fmt.Errorf("curate: %s is already deprecated", id)
+	}
+	f.Status = domain.StatusDeprecated
+	f.Deprecation = &domain.Deprecation{Reason: strings.TrimSpace(reason), At: now.UTC()}
+	if err := repo.Apply(ctx, repository.ChangeSet{Upsert: domain.Records{Fingerprints: []domain.Fingerprint{f}}}); err != nil {
+		return domain.Fingerprint{}, fmt.Errorf("curate: %w", err)
+	}
+	return f, nil
+}
+
+// RestoreFingerprint undoes DeprecateFingerprint: the rule is active again.
+func RestoreFingerprint(ctx context.Context, repo repository.Repository, id domain.FingerprintID) (domain.Fingerprint, error) {
+	f, err := findFingerprint(ctx, repo, id)
+	if err != nil {
+		return domain.Fingerprint{}, err
+	}
+	if f.Deprecation == nil {
+		return domain.Fingerprint{}, fmt.Errorf("curate: %s was not deprecated by a reviewer", id)
+	}
+	f.Status = domain.StatusActive
+	f.Deprecation = nil
+	if err := repo.Apply(ctx, repository.ChangeSet{Upsert: domain.Records{Fingerprints: []domain.Fingerprint{f}}}); err != nil {
+		return domain.Fingerprint{}, fmt.Errorf("curate: %w", err)
+	}
+	return f, nil
+}

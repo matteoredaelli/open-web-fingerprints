@@ -290,3 +290,27 @@ func TestCrawlSection(t *testing.T) {
 		t.Error("text of the site must be escaped")
 	}
 }
+
+func TestAdvisoryBadgesAndWorthALook(t *testing.T) {
+	r := sample()
+	r.Technologies[0].Version = "1.18.0"
+	r.Technologies[0].Advisories = &scan.Advisories{Unclear: 2, Listed: []scan.Advisory{
+		{ID: "CVE-2021-0001", KnownExploited: true}, {ID: "CVE-2021-0002"}, {ID: "CVE-2021-0003"}}}
+	r.Technologies[1].Version = "2.0"
+	r.Technologies[1].Advisories = &scan.Advisories{Listed: []scan.Advisory{}}
+	out := render(t, r)
+	for _, want := range []string{
+		">3 advisories, 1 in KEV</span>", ">no listed advisory</span>", "2 that could not be judged", "Not a verdict on this site",
+		"3 published advisories list this version as affected, 1 in CISA&#39;s list of exploited CVEs (CVE-2021-0001).",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("page lacks %q", want)
+		}
+	}
+	if out != render(t, r) {
+		t.Error("the report must stay deterministic")
+	}
+	if strings.Contains(render(t, sample()), "advisor") {
+		t.Error("without a vulnerabilities file the page says nothing about advisories")
+	}
+}

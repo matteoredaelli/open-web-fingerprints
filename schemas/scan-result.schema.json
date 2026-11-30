@@ -153,6 +153,58 @@
         }
       }
     },
+    "advisory_source": {
+      "type": "object",
+      "description": "Where the advisories come from; present only when a vulnerabilities file was given.",
+      "additionalProperties": false,
+      "required": [
+        "sources",
+        "notice"
+      ],
+      "properties": {
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source",
+              "url",
+              "revision",
+              "license",
+              "redistributable"
+            ],
+            "properties": {
+              "source": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "string"
+              },
+              "date": {
+                "type": "string"
+              },
+              "license": {
+                "type": "string"
+              },
+              "redistributable": {
+                "enum": [
+                  "yes",
+                  "no",
+                  "unreviewed"
+                ]
+              }
+            }
+          }
+        },
+        "notice": {
+          "type": "string"
+        }
+      }
+    },
     "registry": {
       "type": "object",
       "additionalProperties": false,
@@ -325,6 +377,79 @@
           "type": "integer",
           "minimum": 0,
           "description": "How many of the global variables looked for exist on the page."
+        },
+        "pages": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "How many pages were opened in the browser (the first, and more with --browser-pages). requests and blocked count all of them; globals_found and resources are the first page's."
+        },
+        "resources": {
+          "type": "array",
+          "description": "Hosts the page asked for while it loaded and ran, with the kinds of request. No URLs.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "host",
+              "domain",
+              "types",
+              "count",
+              "in_html",
+              "third_party"
+            ],
+            "properties": {
+              "host": {
+                "type": "string"
+              },
+              "domain": {
+                "type": "string"
+              },
+              "types": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "in_html": {
+                "type": "boolean",
+                "description": "The page's own markup refers to the host; false means scripts brought it in."
+              },
+              "third_party": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "screenshot": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Where the screenshot of the first page was written. The image is not part of the result.",
+          "required": [
+            "file",
+            "bytes",
+            "width",
+            "height"
+          ],
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "width": {
+              "type": "integer"
+            },
+            "height": {
+              "type": "integer"
+            }
+          }
         }
       }
     },
@@ -666,6 +791,9 @@
         "hygiene": {
           "$ref": "#/$defs/hygiene"
         },
+        "body_hash": {
+          "$ref": "#/$defs/body_hash"
+        },
         "encoding": {
           "type": "string"
         },
@@ -730,6 +858,11 @@
             },
             "alpn": {
               "type": "string"
+            },
+            "jarm": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{62}$",
+              "description": "JARM fingerprint of the server's TLS stack, present only with --jarm. 62 zeros: the server answered none of the ten probes."
             }
           }
         }
@@ -834,6 +967,89 @@
         },
         "behind_latest": {
           "type": "boolean"
+        }
+      }
+    },
+    "advisory": {
+      "type": "object",
+      "description": "A published advisory that lists the detected version as affected. Not a verdict on the installation.",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^CVE-\\d{4}-\\d{4,}$"
+        },
+        "published": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "fixed_in": {
+          "type": "string"
+        },
+        "conditional": {
+          "type": "boolean"
+        },
+        "known_exploited": {
+          "type": "boolean"
+        },
+        "severity": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source",
+              "type",
+              "version",
+              "vector",
+              "base_score"
+            ],
+            "properties": {
+              "source": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "vector": {
+                "type": "string"
+              },
+              "base_score": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10
+              },
+              "rating": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "advisories": {
+      "type": "object",
+      "description": "Lookup of the detected version in a vulnerabilities file.",
+      "additionalProperties": false,
+      "required": [
+        "listed"
+      ],
+      "properties": {
+        "listed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/advisory"
+          }
+        },
+        "unclear": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     },
@@ -1107,6 +1323,25 @@
               }
             }
           }
+        }
+      }
+    },
+    "body_hash": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Fingerprint of a response body: SHA-256 of the exact bytes and a 64-bit SimHash of its words (16 hex digits), which differs in few bits for similar pages.",
+      "required": [
+        "sha256",
+        "simhash"
+      ],
+      "properties": {
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "simhash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{16}$"
         }
       }
     },
@@ -1754,6 +1989,14 @@
         "version": {
           "type": "string"
         },
+        "cpe": {
+          "type": "array",
+          "description": "CPE 2.3 names of the technology, with the version field set to the detected version (* when there is none). Identifiers only: the scanner says nothing about vulnerabilities.",
+          "items": {
+            "type": "string",
+            "pattern": "^cpe:2\\.3:"
+          }
+        },
         "generic": {
           "type": "boolean",
           "description": "The registry marks this technology as a generic signal (a page feature, not a product somebody chose)."
@@ -1779,6 +2022,9 @@
         },
         "lifecycle": {
           "$ref": "#/$defs/lifecycle"
+        },
+        "advisories": {
+          "$ref": "#/$defs/advisories"
         },
         "confidence": {
           "type": "number",
@@ -2290,28 +2536,71 @@
             "caa": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["present", "status"],
+              "required": [
+                "present",
+                "status"
+              ],
               "properties": {
-                "present": {"type": "boolean"},
-                "records": {"type": "array", "items": {"type": "string"}},
-                "issuers": {"type": "array", "items": {"type": "string"}},
-                "no_issue": {"type": "boolean"},
-                "iodef": {"type": "boolean"},
-                "status": {"type": "string"},
-                "note": {"type": "string"}
+                "present": {
+                  "type": "boolean"
+                },
+                "records": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "issuers": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "no_issue": {
+                  "type": "boolean"
+                },
+                "iodef": {
+                  "type": "boolean"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                }
               }
             },
             "dnssec": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["signed", "ds", "validated", "status"],
+              "required": [
+                "signed",
+                "ds",
+                "validated",
+                "status"
+              ],
               "properties": {
-                "signed": {"type": "boolean"},
-                "ds": {"type": "boolean"},
-                "validated": {"type": "boolean"},
-                "algorithms": {"type": "array", "items": {"type": "string"}},
-                "status": {"type": "string"},
-                "note": {"type": "string"}
+                "signed": {
+                  "type": "boolean"
+                },
+                "ds": {
+                  "type": "boolean"
+                },
+                "validated": {
+                  "type": "boolean"
+                },
+                "algorithms": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "status": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                }
               }
             },
             "mta_sts": {

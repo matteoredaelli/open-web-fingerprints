@@ -37,6 +37,10 @@ so). Add `--json` to any command for machine-readable output.
 | `owfscan links <url>` | links of the page and the registrable domains they point to | the page |
 | `owfscan social <url>` | social profiles, email addresses and telephone numbers | the page |
 | `owfscan observe <url>` | the observation the rules read, as JSON | the page, its favicon, DNS lookups |
+| `owfscan sbom <result.json>` | the technologies of a result as a CycloneDX 1.5 document (vendor, version, CPE) | none |
+| `owfscan export <result.json> --format csv\|sarif` | one result as CSV (a row per technology) or SARIF 2.1.0 (header, cookie, https and end-of-life findings) | none |
+| `owfscan batch export --db FILE --format csv\|jsonl\|sarif` | the same for a whole batch | none |
+| `owfscan mcp --registry FILE` | a Model Context Protocol server with one tool, `scan_site` | what `scan` makes, for each call |
 | `owfscan extract --url <page-url> <file\|->` | the same extraction as `links` and `social` on saved HTML | none |
 | `owfscan bot seed\|run\|status\|exclude\|filter` | the crawler: many sites over time, with block lists, robots.txt and a polite rate; see [bot.md](bot.md) | home pages of the domains it claims |
 
@@ -326,7 +330,7 @@ is *invented* to show the full shape, including technologies; it is not a real s
 
 | Rule | Behaviour |
 |---|---|
-| Methods | `GET` only |
+| Methods | `GET` only. The one other thing sent is the TLS ClientHello of `--jarm` (below): ten handshakes that are never completed |
 | Which URLs | the one you give, its redirects, the favicon, and with `--depth` a few more pages (below); with `--checks`, `--site-files` or `--delivery`, a few fixed paths (each section says how many) |
 | Redirects | followed up to 10 times, recorded; only to http and https |
 | Size and time | 5 MiB per body, 20 s per request (both can be changed in code, the timeout with `--timeout`) |
@@ -418,6 +422,26 @@ to the scanner's rules **by construction**:
 - `--browser-timeout` (default 30 s) bounds the run; a page that is still loading gives
   what it has, with a warning.
 - If Chrome cannot be started, `--browser` is an **error**, not a quiet fall back.
+
+The result's `browser.resources` lists the hosts the page asked for with the number of requests by
+kind (document, script, stylesheet, image, font, xhr, fetch, media, other), without URLs, because URLs
+often carry identifiers. `in_html` is false for a host that the page's own markup does not mention:
+scripts, or resources loaded by other resources, brought it in. `third_party` says whether its domain is
+not the site's. This is what the static `third_parties` cannot see.
+
+`--browser-pages N` (1 to 5, with `--browser` and `--depth 1` or more) opens the first N pages of a crawl in the browser, not
+only the first: a rule that reads a JavaScript variable or a call then also sees pages that build them with scripts. Each page costs a
+run (its load, the 2 s pause and the requests its scripts make), so the scan is slower by about that much per page. `browser.pages`
+says how many were opened; `requests` and `blocked` count all of them, while `globals_found` and `resources` are the first page's.
+A page the browser could not open stays as it was fetched, with a `browser_failed` warning.
+
+`owfscan batch run --browser` (also `--chrome`, `--browser-pages`) does the same for every site of a list: one Chrome is started per
+scan, so `--workers` browsers run at once and a list of a thousand sites takes a long time. Lower `--workers` and `--rate` first. The
+proxy limits (non-public addresses refused, 300 requests) hold for each page, and the TOML file's `[browser]` limits apply.
+
+`--screenshot FILE` (with `--browser`) writes a PNG of the first 1280x800 pixels to the file (mode 0600).
+The image is not in the result, only its path and size. It shows what the site showed, including
+people and personal data in some cases: keep it as private as the page needs.
 
 Limits: only the first page is run (pages added by `--depth` are read as plain HTML);
 a run is **not deterministic** (two runs of `pirelli.com` differed by one library, a
@@ -1133,3 +1157,111 @@ in that order that one of its categories maps to (`internal/scan/stats/families.
 Open Graph, HTTP/3, Cart Functionality, ...) are page features or headers rather than products and always go to "Standards and page
 signals". A family's figure is the share of sites with at least one technology of it. It is a reading aid, not a
 taxonomy: a technology without categories (many WhatWeb rules) lands in Other.
+
+## CPE names, SBOM and other formats
+
+Each technology of a result carries `cpe`: the registry's CPE 2.3 names (about 830 of 13,800 technologies
+have one) with the version field set to the detected version, or `*` when there is none or when it holds
+characters a CPE value cannot carry. They are identifiers: give them to a tool that knows vulnerabilities,
+or use `--vulns` (next section). The scanner never tests a site for a flaw (exploit and CVE templates are out of scope, see AGENTS.md).
+
+### Advisories (`--vulns`)
+
+```
+owf vuln build --registry registry.json --nvd ~/feeds/nvd --kev ~/feeds/known_exploited_vulnerabilities.json \
+    --include-unreviewed -o vulnerabilities.json
+owfscan scan https://example.org --registry registry.json --vulns vulnerabilities.json
+```
+
+You download the feeds; the project ships none. `--nvd` is a directory of NVD CVE API 2.0 files (`.json`, `.json.gz`: API pages
+or the yearly feed files). `build` keeps the CVEs of the CPE `vendor:product` pairs of the registry and writes `vulnerabilities.json`
+(schema `vulnerabilities`, draft). `scan` and `batch run` then give each technology with a version that the file knows an
+`advisories` block: `listed` (the CVEs that name the version as affected, with `fixed_in` when the feed says one, the feed's own CVSS
+assessments each with its source, and `known_exploited` from CISA KEV) and `unclear` (CVEs of the product that could not be judged: the version is too short, "8.2" against "fixed in 8.2.5", or a bound has another form, "2023-10-10"). An empty `listed` means the file was consulted and none names the version.
+
+What it does not do: it does not say that the site is vulnerable (the version can be wrong, distributions backport fixes, banners are
+edited, a configuration can make a CVE not apply: the result carries this notice). A technology without a version, or with a version
+that is not a plain dotted number (`1.0.2k`), is not judged. An advisory that the feed lists only together with other components
+(an AND of configurations) is marked `conditional`. The project picks no severity and gives no grade to the site (a priority index with a fixed, documented formula is allowed by `AGENTS.md`, none exists yet); when a CVE has several
+assessments all are shown. Where it shows up:
+- `owfscan report` and `scan --html`: a badge on each technology card (`3 advisories, 1 in KEV`, or `no listed advisory`) and, in
+  "Worth a look", one line for each technology with a listed advisory (a KEV listing is marked as needing attention). The badge's
+  title repeats that it is not a verdict.
+- `owfscan stats`: a block `advisories` (also in the text and HTML output) made from the advisories stored in the results of a
+  `batch run --vulns`: the sites with a covered version, those with a listed advisory and with one in KEV, a count per technology,
+  and the CVEs on most sites. A CVE or a technology is named only when at least `--min-sites` sites have it; no site is named.
+  `stats` does not look anything up: scan with `--vulns` first.
+- `owfscan mcp --vulns FILE`: each technology of the `scan_site` summary gets `advisories` (counts, the first ten IDs, the highest
+  feed CVSS). The IDs and scores come from the feeds, not from the site.
+- The CSV and JSONL exports and the SBOM (see above). SARIF does not carry advisories.
+Not done: a diff of the advisories of two scans.
+
+- `owfscan sbom result.json` writes a CycloneDX 1.5 document: one component per technology with supplier,
+  version, CPE and the confidence and sources as properties. Generic signals are left out unless `--generic`.
+  It lists what the scan saw from outside; it is not a complete inventory.
+  When the result has advisories (`--vulns`), the document also has `vulnerabilities`: one entry per CVE with the components it
+  affects (`affects`, with the detected version as `affected`), the feed's own ratings each with its source (`ratings[].source`,
+  score, vector, CVSS method; the severity label only when the feed gave one) and the properties `owf:known_exploited` and
+  `owf:fixed_in`. CVSS 4.0 has no method name in CycloneDX 1.5, so it is written as `other` with its vector. The result's notice
+  (an advisory is not a verdict) is in `metadata.properties`. Checked against the CycloneDX 1.5 JSON schema.
+- `owfscan export result.json --format csv|sarif` and `owfscan batch export --format csv|jsonl|sarif`. The CSV
+  has a row per technology (domain, status, technology, version, CPE, categories, confidence, sources,
+  support status). SARIF has the findings of `--checks` (weak headers at level `warning`, missing ones at
+  `note`), cookies with issues, `http://` that does not lead to https, and release lines past their end of
+  life (`--lifecycle`). They are observations with the usual recommendation, not vulnerabilities, and the
+  files carry text that sites wrote: CSV cells that begin with `=`, `+`, `-` or `@` get an apostrophe, but
+  treat the files as untrusted data.
+
+### Choosing what an export keeps
+
+`export` and `batch export` take the same options (a batch export also `--http-status`). Conditions combine with AND:
+
+| Option | Keeps |
+|---|---|
+| `--tech NAME`, `--category C` | technologies by name or slug, or by category (repeatable, case ignored) |
+| `--has-version`, `--min-confidence F`, `--min-health H` | technologies with a version, at least that confidence, a rule at least that healthy |
+| `--lifecycle-status S` | release line `supported`, `security_only` or `eol` (needs `--lifecycle` at scan time) |
+| `--with-advisories`, `--kev`, `--min-cvss N` | technologies with a listed advisory, one in CISA KEV, one whose feed base score is at least N (needs `--vulns`) |
+| `--http-status N` | sites whose first page answered N (batch only) |
+
+In CSV the rows are the technologies that pass. In `jsonl` and `sarif` a site is kept when at least one of its technologies passes, and
+its result is written whole. `--fields a,b,c` picks the CSV columns: the default ones, and `advisories`, `advisories_unclear`,
+`known_exploited`, `max_cvss` (the highest base score of any assessment the feeds carry), `advisory_ids` and `pages`. The advisory columns are
+empty when the file did not cover the technology; `0` means it was consulted and no advisory names the version.
+`--sort domain|technology|cvss|kev` orders the rows (`kev`: most CVEs in CISA KEV first, then highest feed CVSS; rows without
+advisories last). These are orderings by values that are in the columns. They say where to look first, not how secure a site is.
+
+```
+owfscan batch export --db batch.db --kev --sort kev --fields domain,technology,version,known_exploited,max_cvss,advisory_ids
+```
+
+## Body hashes
+
+Every page has `body_hash`: `sha256` of the body as received (after decompression) and `simhash`, a 64-bit
+hash of its words in sequences of three (16 hex digits). Equal `sha256` means identical pages; the number
+of differing bits between two `simhash` values is small for similar pages (0 for the same words, a few for
+near copies, around 32 for unrelated pages). Both come from the page already fetched. With `--browser` the
+first page's hash is that of the document after scripts ran, so it is not comparable with one made without.
+
+## TLS fingerprint (`--jarm`)
+
+`--jarm` (on `scan` and `batch run`) adds `host.tls.jarm`: the JARM hash of the server's TLS stack. Ten
+TLS ClientHello messages that differ in version, cipher order, ALPN and extensions are sent, the
+ServerHello of each is read and the answers are hashed. The handshakes are never completed and no HTTP
+request follows. The code is a port of the reference implementation (Salesforce, BSD 3-Clause), and on
+`mr70.eu` it gives the same hash and the same ten answers as `jarm.py` 1.0. The probes go to the first
+address the scan resolved, through the same address guard as the page fetches, one after the other, with
+`--delay` between them; a server that does not answer in 7 s gives 62 zeros. The same hash on two hosts
+says that they set up TLS alike, which a shared CDN or load balancer does too: it is a clue to look at,
+not an identity.
+
+## Using the scanner from an AI assistant (`owfscan mcp`)
+
+`owfscan mcp --registry registry.json` speaks the Model Context Protocol on the standard input and output
+(newline-delimited JSON-RPC). It has one tool, `scan_site(url, checks?, format?)`: the same scan as
+`owfscan scan` with no options (one page, GET only, robots.txt honoured, private addresses refused, no browser,
+no probes), returned as a summary (technologies with version, CPE and support status, weak or missing headers,
+warning codes), as CycloneDX (`sbom`) or as SARIF. The assistant chooses which sites to scan, so run it only
+where that is acceptable. Text that the sites wrote (titles, evidence) is not returned, because a model could
+read it as an instruction; version strings are, cut to 40 characters, and the summary says they are untrusted.
+A client configuration looks like `{"command": "owfscan", "args": ["mcp", "--registry", "/path/registry.json"]}`.

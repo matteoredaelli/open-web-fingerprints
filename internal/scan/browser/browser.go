@@ -44,6 +44,8 @@ type Options struct {
 	Paths []string
 	// UserAgent replaces Chrome's own; the scanner passes its identifying one.
 	UserAgent string
+	// Screenshot asks for a PNG of the page (the first 1280x800 pixels) once it has settled.
+	Screenshot bool
 }
 
 // Result is what the page showed once its scripts had run.
@@ -60,6 +62,12 @@ type Result struct {
 	// images, fetch, beacons), lower-case and sorted. A request that the proxy refused is
 	// included: it says what the page tried to reach.
 	Hosts []string
+	// Resources counts the requests the page made by host name and resource type (document,
+	// script, stylesheet, image, font, xhr, fetch, media, other). URLs are not kept: they often
+	// carry identifiers.
+	Resources map[string]map[string]int
+	// Screenshot is a PNG of the page when it was asked for and could be taken.
+	Screenshot []byte
 	// Version is Chrome's version.
 	Version string
 	// Requests and Blocked count what went through the proxy.
@@ -167,6 +175,7 @@ func Run(ctx context.Context, opt Options, target string) (*Result, error) {
 	res := &Result{Globals: map[string]string{}}
 	var xhr []string
 	hosts := map[string]bool{}
+	resources := map[string]map[string]int{}
 	var mu sync.Mutex
 	// Listen starts the browser, so a Chrome that cannot run is found out here.
 	if err := chromedp.Listen(bctx, func(ev any) {
@@ -181,6 +190,10 @@ func Run(ctx context.Context, opt Options, target string) (*Result, error) {
 		}
 		if h := requestHost(e.Request.URL); h != "" {
 			hosts[h] = true
+			if resources[h] == nil {
+				resources[h] = map[string]int{}
+			}
+			resources[h][resourceType(e.Type)]++
 		}
 	}); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrNoChrome, err)
@@ -198,6 +211,11 @@ func Run(ctx context.Context, opt Options, target string) (*Result, error) {
 		return nil, fmt.Errorf("browser: %w", err)
 	}
 
+	if opt.Screenshot {
+		if _, err := chromedp.Run(bctx, chromedp.EmulateViewport(1280, 800)); err != nil {
+			return nil, fmt.Errorf("browser: %w", err)
+		}
+	}
 	navErr := chromedp.Do(bctx, chromedp.Navigate(target))
 	if navErr != nil && runCtx.Err() != nil {
 		res.TimedOut = true
@@ -224,8 +242,15 @@ func Run(ctx context.Context, opt Options, target string) (*Result, error) {
 	if g, err := chromedp.Run(bctx, chromedp.Evaluate[map[string]string]("("+probeScript+")("+string(pathsJSON)+")")); err == nil && g != nil {
 		res.Globals = g
 	}
+	if opt.Screenshot {
+		// A page that cannot be captured is not an error: the scan goes on without the image.
+		if png, err := chromedp.Run(bctx, chromedp.CaptureScreenshot()); err == nil {
+			res.Screenshot = png
+		}
+	}
 	res.Requests, res.Blocked = px.stats()
 	mu.Lock()
+	res.Resources = resources
 	res.XHR = dedupe(xhr)
 	for h := range hosts {
 		res.Hosts = append(res.Hosts, h)
@@ -236,6 +261,14 @@ func Run(ctx context.Context, opt Options, target string) (*Result, error) {
 		res.Version = v.Product
 	}
 	return res, nil
+}
+
+// resourceType is the lower-case name of a request's type, "other" when Chrome gave none.
+func resourceType(t network.ResourceType) string {
+	if t == "" {
+		return "other"
+	}
+	return strings.ToLower(string(t))
 }
 
 func dedupe(l []string) []string {

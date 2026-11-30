@@ -95,6 +95,12 @@ func TestBrowserSeesWhatScriptsDo(t *testing.T) {
 	if !hasHost("pixel.beacon.test") || !hasHost("127.0.0.1") {
 		t.Errorf("hosts = %v: want the page's own host and the image host, lower-case", res.Hosts)
 	}
+	if own := res.Resources["127.0.0.1"]; own["document"] != 1 || own["xhr"]+own["fetch"] != 2 {
+		t.Errorf("resources of the page's own host: %v (all: %v)", own, res.Resources)
+	}
+	if res.Resources["pixel.beacon.test"]["image"] != 1 {
+		t.Errorf("the image host: %v", res.Resources)
+	}
 	if !strings.HasPrefix(res.Version, "Chrome/") && !strings.Contains(res.Version, "Chrom") {
 		t.Errorf("version %q", res.Version)
 	}
@@ -162,5 +168,25 @@ func TestNoChromeIsReported(t *testing.T) {
 	_, err := Run(context.Background(), Options{ChromePath: "/nonexistent/chrome", Timeout: 5 * time.Second}, "http://example.org/")
 	if !errors.Is(err, ErrNoChrome) {
 		t.Errorf("a missing executable must say so: %v", err)
+	}
+}
+
+func TestBrowserScreenshot(t *testing.T) {
+	needChrome(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte("<h1>hello</h1>"))
+	}))
+	defer srv.Close()
+	res, err := Run(context.Background(), Options{AllowPrivate: true, Timeout: 30 * time.Second, Settle: 100 * time.Millisecond, Screenshot: true}, srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Screenshot) < 8 || string(res.Screenshot[1:4]) != "PNG" {
+		t.Errorf("not a PNG: %d bytes", len(res.Screenshot))
+	}
+	res, err = Run(context.Background(), Options{AllowPrivate: true, Timeout: 30 * time.Second, Settle: 100 * time.Millisecond}, srv.URL)
+	if err != nil || res.Screenshot != nil {
+		t.Errorf("no screenshot unless asked: %v %v", err, len(res.Screenshot))
 	}
 }

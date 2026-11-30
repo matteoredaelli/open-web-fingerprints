@@ -99,7 +99,7 @@ func Compute(ctx context.Context, st *batch.Store, opt Options) (*scan.Stats, er
 	pairs := map[[2]string]int{}
 	var perSite []int
 	var ck checksAcc
-	lc, tp := newLifecycleAcc(opt.Lifecycle), newThirdAcc()
+	lc, tp, av := newLifecycleAcc(opt.Lifecycle), newThirdAcc(), newAdvisoryAcc()
 	pg, dl, hs := newPagesAcc(), newDeliveryAcc(), newHostingAcc()
 	var covSum float64
 	reached, withCert := 0, 0
@@ -203,6 +203,9 @@ func Compute(ctx context.Context, st *batch.Store, opt Options) (*scan.Stats, er
 			ck.add(r.Checks)
 		}
 		lc.add(&r, func(t scan.Technology) bool {
+			return t.Confidence >= opt.MinConfidence && !excl[strings.ToLower(t.Name)] && (!t.Generic || opt.IncludeGeneric)
+		})
+		av.add(&r, func(t scan.Technology) bool {
 			return t.Confidence >= opt.MinConfidence && !excl[strings.ToLower(t.Name)] && (!t.Generic || opt.IncludeGeneric)
 		})
 		tp.add(&r)
@@ -349,6 +352,7 @@ func Compute(ctx context.Context, st *batch.Store, opt Options) (*scan.Stats, er
 	out.Social = top(list(soc, opt.MinSites))
 	out.Checks = ck.result(opt)
 	out.Lifecycle = lc.result(opt)
+	out.Advisories = av.result(opt)
 	out.ThirdParties = tp.result(opt)
 	out.Pages, out.Delivery, out.Hosting = pg.result(opt), dl.result(opt), hs.result(opt)
 	var pl []scan.StatPair
@@ -406,6 +410,11 @@ func Compute(ctx context.Context, st *batch.Store, opt Options) (*scan.Stats, er
 		out.Notes = append(out.Notes,
 			"Lifecycle is the maintainers' support calendar applied to the versions the home pages show, judged at the time of each scan. It is not a measure of how safe a site is: a distribution may keep fixing a line its maintainers dropped, and a site may hide or fake its version.",
 			fmt.Sprintf("Lifecycle shares are of the %d sites with at least one version in a release line the file knows (of %d reached).", out.Lifecycle.Sites, reached))
+	}
+	if out.Advisories != nil {
+		out.Notes = append(out.Notes,
+			"Advisories are the published CVEs that list a detected version as affected, looked up at scan time in the user's feeds. A listed advisory is not a verdict on a site: the version can be wrong, distributions backport fixes, and a configuration can make an advisory not apply. KEV is CISA's list of CVEs known to be exploited, a fact about the CVE.",
+			fmt.Sprintf("Advisory shares are of the %d sites with at least one version that the file covers (of %d reached). A CVE or a technology is named only when at least %d sites have it.", out.Advisories.Sites, reached, opt.MinSites))
 	}
 	if out.ThirdParties != nil {
 		out.Notes = append(out.Notes,

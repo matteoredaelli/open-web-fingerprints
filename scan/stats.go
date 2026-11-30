@@ -41,6 +41,9 @@ type Stats struct {
 	// Lifecycle is present only when a lifecycle file was given (owfscan stats --lifecycle) or the
 	// scans carry one.
 	Lifecycle *StatsLifecycle `json:"lifecycle,omitempty"`
+	// Advisories is present when the scans were made with --vulns and at least one reached site
+	// has a technology the file covers.
+	Advisories *StatsAdvisories `json:"advisories,omitempty"`
 	// ThirdParties is present when at least one reached site has a resource from another domain.
 	ThirdParties *StatsThirdParties `json:"third_parties,omitempty"`
 	// Pages is present when at least one reached site has an HTML home page.
@@ -216,6 +219,38 @@ type StatLifecycleTech struct {
 	// release of its line; Behind how many of those run an older release (a patch release behind).
 	Compared int `json:"compared"`
 	Behind   int `json:"behind_latest"`
+}
+
+// StatsAdvisories counts the sites whose detected versions are named as affected by published
+// advisories, from the stored results (the lookup was done at scan time, in the user's feeds).
+// An advisory that lists a version is not a verdict on a site: the version can be wrong, fixes
+// can be backported, and a configuration can make an advisory not apply. A CVE or a technology
+// is named only when at least min_sites sites have it.
+type StatsAdvisories struct {
+	Sources []AdvisorySource `json:"sources"`
+	Notice  string           `json:"notice,omitempty"`
+	// Sites are the reached sites with at least one technology (with a version) the file covers:
+	// the denominator of the shares.
+	Sites int `json:"sites"`
+	// WithListed counts those sites with at least one listed advisory; WithKEV those with one
+	// that CISA KEV lists.
+	WithListed  int     `json:"with_listed"`
+	WithKEV     int     `json:"with_kev"`
+	ShareListed float64 `json:"share_listed"`
+	ShareKEV    float64 `json:"share_kev"`
+	// Technologies counts, per technology, the covered sites and those with a listed advisory.
+	Technologies []StatAdvisoryTech `json:"technologies"`
+	// CVEs and KnownExploited count sites per advisory (the second only for CVEs in KEV).
+	CVEs           []StatCount `json:"cves"`
+	KnownExploited []StatCount `json:"known_exploited"`
+}
+
+// StatAdvisoryTech is the advisories found for the versions of one technology.
+type StatAdvisoryTech struct {
+	Name       string `json:"name"`
+	Sites      int    `json:"sites"`
+	WithListed int    `json:"with_listed"`
+	WithKEV    int    `json:"with_kev"`
 }
 
 // StatsThirdParties aggregates the resources the home pages load from other domains. Shares are

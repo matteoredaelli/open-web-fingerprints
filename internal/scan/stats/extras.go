@@ -139,6 +139,120 @@ func (a *lifecycleAcc) result(opt Options) *scan.StatsLifecycle {
 	return out
 }
 
+// advisoryAcc adds up the advisories stored in the results. Counts only: a CVE or a technology is
+// named in the result only when enough sites have it.
+type advisoryAcc struct {
+	ref                *scan.AdvisoryRef
+	sites, listed, kev int
+	byTech             map[string]*scan.StatAdvisoryTech
+	cves, kevCVEs      map[string]int
+}
+
+func newAdvisoryAcc() *advisoryAcc {
+	return &advisoryAcc{byTech: map[string]*scan.StatAdvisoryTech{}, cves: map[string]int{}, kevCVEs: map[string]int{}}
+}
+
+func (a *advisoryAcc) add(r *scan.Result, keep func(scan.Technology) bool) {
+	if r.AdvisorySource == nil {
+		return
+	}
+	if a.ref == nil {
+		ref := *r.AdvisorySource
+		a.ref = &ref
+	}
+	covered, listed, kev := false, false, false
+	seenTech, seenCVE := map[string]bool{}, map[string]bool{}
+	for _, t := range r.Technologies {
+		if t.Advisories == nil || t.Version == "" || !keep(t) {
+			continue
+		}
+		covered = true
+		ts := a.byTech[t.Name]
+		if ts == nil {
+			ts = &scan.StatAdvisoryTech{Name: t.Name}
+			a.byTech[t.Name] = ts
+		}
+		first := !seenTech[t.Name]
+		seenTech[t.Name] = true
+		if first {
+			ts.Sites++
+		}
+		techListed, techKEV := len(t.Advisories.Listed) > 0, false
+		for _, x := range t.Advisories.Listed {
+			if !seenCVE[x.ID] {
+				seenCVE[x.ID] = true
+				a.cves[x.ID]++
+				if x.KnownExploited {
+					a.kevCVEs[x.ID]++
+				}
+			}
+			techKEV = techKEV || x.KnownExploited
+		}
+		// A technology counted twice on one site (same name, two records) counts once.
+		if first {
+			if techListed {
+				ts.WithListed++
+			}
+			if techKEV {
+				ts.WithKEV++
+			}
+		}
+		listed, kev = listed || techListed, kev || techKEV
+	}
+	if covered {
+		a.sites++
+		if listed {
+			a.listed++
+		}
+		if kev {
+			a.kev++
+		}
+	}
+}
+
+func (a *advisoryAcc) result(opt Options) *scan.StatsAdvisories {
+	if a.ref == nil || a.sites == 0 {
+		return nil
+	}
+	share := func(n int) float64 { return ratio(n, a.sites) }
+	out := &scan.StatsAdvisories{
+		Notice: a.ref.Notice, Sites: a.sites, WithListed: a.listed, WithKEV: a.kev,
+		ShareListed: share(a.listed), ShareKEV: share(a.kev),
+		Sources: a.ref.Sources, Technologies: []scan.StatAdvisoryTech{},
+	}
+	for _, t := range a.byTech {
+		if t.Sites >= opt.MinSites {
+			out.Technologies = append(out.Technologies, *t)
+		}
+	}
+	sort.Slice(out.Technologies, func(i, j int) bool {
+		x, y := out.Technologies[i], out.Technologies[j]
+		if x.WithKEV != y.WithKEV {
+			return x.WithKEV > y.WithKEV
+		}
+		if x.WithListed != y.WithListed {
+			return x.WithListed > y.WithListed
+		}
+		return x.Name < y.Name
+	})
+	if len(out.Technologies) > opt.Top {
+		out.Technologies = out.Technologies[:opt.Top]
+	}
+	out.CVEs = capped(list2(a.cves, opt.MinSites, share), opt.Top)
+	out.KnownExploited = capped(list2(a.kevCVEs, opt.MinSites, share), opt.Top)
+	return out
+}
+
+func capped(l []scan.StatCount, n int) []scan.StatCount {
+	if len(l) > n {
+		l = l[:n]
+	}
+	if l == nil {
+		return []scan.StatCount{}
+	}
+	return l
+}
+
 // thirdAcc adds up the third-party domains of the reached sites. Counts only: a domain is
 // named in the result only when enough sites load from it.
 type thirdAcc struct {

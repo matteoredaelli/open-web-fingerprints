@@ -144,6 +144,11 @@ func printStats(cmd *cobra.Command, s *scan.Stats) {
 		section(fmt.Sprintf("SUPPORT STATUS OF VERSIONS FOUND (%d sites)", l.Sites), l.Statuses, 3)
 		section("RELEASE LINES PAST SUPPORT", l.Lines, 8)
 	}
+	if a := s.Advisories; a != nil {
+		fmt.Fprintf(w, "ADVISORIES\t%d of %d sites with a covered version have a listed advisory (%.1f%%), %d one in CISA KEV; not a verdict on a site\n\n", a.WithListed, a.Sites, 100*a.ShareListed, a.WithKEV)
+		section("ADVISORIES ON MOST SITES", a.CVEs, 8)
+		section("... IN CISA KEV", a.KnownExploited, 8)
+	}
 	if t := s.ThirdParties; t != nil {
 		fmt.Fprintf(w, "THIRD PARTIES\t%d of %d sites load from another domain, %d a script or frame; median %d domains\n\n", t.WithThirdParties, t.Sites, t.WithActive, t.MedianDomains)
 		section("THIRD-PARTY DOMAINS", t.Domains, 10)

@@ -264,7 +264,7 @@ var (
 				*dst = old
 				dst.Provenance = prov
 			} else {
-				dst.Status, dst.Validation = old.Status, old.Validation
+				dst.Status, dst.Validation, dst.Deprecation = old.Status, old.Validation, old.Deprecation
 				// A probe's safety review is a human decision; never reset it.
 				if dst.Probe != nil && old.Probe != nil {
 					p := *dst.Probe

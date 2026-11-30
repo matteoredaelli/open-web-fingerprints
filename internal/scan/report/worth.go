@@ -48,6 +48,39 @@ func lifecycleBadge(l *scan.Lifecycle) (class, text, title string) {
 	return class, text, title
 }
 
+// advisoryBadge says, for a technology card, how many published advisories list the detected
+// version as affected. All empty when no vulnerabilities file covered it.
+func advisoryBadge(a *scan.Advisories, version string) (class, text, title string) {
+	if a == nil {
+		return "", "", ""
+	}
+	n, kev := len(a.Listed), 0
+	for _, x := range a.Listed {
+		if x.KnownExploited {
+			kev++
+		}
+	}
+	switch {
+	case kev > 0:
+		text, class = fmt.Sprintf("%d advisories, %d in KEV", n, kev), "bad"
+		if n == 1 {
+			text = "1 advisory, in KEV"
+		}
+	case n == 1:
+		text, class = "1 advisory", "soon"
+	case n > 1:
+		text, class = fmt.Sprintf("%d advisories", n), "soon"
+	default:
+		text, class = "no listed advisory", "ok"
+	}
+	title = fmt.Sprintf("Published CVEs that list version %s as affected, from the feeds used (%d listed", version, n)
+	if a.Unclear > 0 {
+		title += fmt.Sprintf(", %d that could not be judged", a.Unclear)
+	}
+	title += "). Not a verdict on this site: the version can be wrong, fixes can be backported."
+	return class, text, title
+}
+
 // observations lists what in a result is worth a look: facts that a calendar, a standard or the
 // user's own lists mark. It is not a score and not a verdict: a missing header or an old line
 // says what was seen, and the scan reads one page.
@@ -75,6 +108,27 @@ func observations(r *scan.Result) []worthItem {
 				s += " (active support ended " + l.EOAS + ")"
 			}
 			soon = append(soon, worthItem{"soon", s + "."})
+		}
+	}
+	for _, t := range r.Technologies {
+		a := t.Advisories
+		if a == nil || len(a.Listed) == 0 {
+			continue
+		}
+		name := strings.TrimSpace(t.Name + " " + t.Version)
+		var kev []string
+		for _, x := range a.Listed {
+			if x.KnownExploited {
+				kev = append(kev, x.ID)
+			}
+		}
+		if nKEV := len(kev); nKEV > 0 {
+			if nKEV > 3 {
+				kev = append(kev[:3], "...")
+			}
+			bad = append(bad, worthItem{"bad", fmt.Sprintf("%s: %d published advisories list this version as affected, %d in CISA's list of exploited CVEs (%s).", name, len(a.Listed), nKEV, strings.Join(kev, ", "))})
+		} else {
+			note = append(note, worthItem{"", fmt.Sprintf("%s: %d published advisories list this version as affected.", name, len(a.Listed))})
 		}
 	}
 	if h := r.Host; h != nil && h.TLS != nil && !h.TLS.NotAfter.IsZero() {

@@ -168,7 +168,7 @@ footer{margin:56px 0 40px;color:var(--mute);font-size:13px;border-top:1px solid 
           <div class="t-head">
             <div class="logo" aria-hidden="true">{{.Initial}}</div>
             <div>
-              <div class="t-name">{{.Name}}{{if .Version}} <small>{{.Version}}</small>{{end}}{{if .LCText}} <span class="badge {{.LCClass}}" title="{{.LCTitle}}">{{.LCText}}</span>{{end}}</div>
+              <div class="t-name">{{.Name}}{{if .Version}} <small>{{.Version}}</small>{{end}}{{if .LCText}} <span class="badge {{.LCClass}}" title="{{.LCTitle}}">{{.LCText}}</span>{{end}}{{if .ADVText}} <span class="badge {{.ADVClass}}" title="{{.ADVTitle}}">{{.ADVText}}</span>{{end}}</div>
               {{if .Vendor}}<div class="t-vendor">{{.Vendor}}</div>{{end}}
             </div>
           </div>

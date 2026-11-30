@@ -493,3 +493,53 @@ func TestScanChecks(t *testing.T) {
 		t.Errorf("%+v", mail)
 	}
 }
+
+// Only the pages named by BrowserPages are opened in the browser: the script that sets the
+// global variable is on the second page.
+func TestScanBrowserPages(t *testing.T) {
+	if os.Getenv("OWF_NO_BROWSER_TESTS") != "" {
+		t.Skip("OWF_NO_BROWSER_TESTS is set")
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		switch r.URL.Path {
+		case "/":
+			_, _ = w.Write([]byte(`<!doctype html><html><body><a href="/inner">inner</a></body></html>`))
+		case "/inner":
+			_, _ = w.Write([]byte(`<!doctype html><html><body><p>inner</p><script>window.AFRAME = {version: '1.4.2'};</script></body></html>`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	opt := options(t)
+	opt.Fetch.AllowPrivate = true
+	opt.Browser, opt.BrowserTimeout, opt.Depth, opt.MaxPages = true, 30*time.Second, 1, 3
+
+	one, err := Scan(context.Background(), opt, srv.URL)
+	if errors.Is(err, browser.ErrNoChrome) {
+		t.Skipf("no Chrome: %v", err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tech(one, "A-Frame") != nil || one.Browser == nil || one.Browser.Pages != 1 {
+		t.Fatalf("with one browser page the second page is read statically: %v %+v", names(one), one.Browser)
+	}
+
+	opt.BrowserPages = 2
+	two, err := Scan(context.Background(), opt, srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Validate(two); err != nil {
+		t.Fatalf("the result must satisfy the schema: %v", err)
+	}
+	a := tech(two, "A-Frame")
+	if a == nil || a.Version != "1.4.2" || two.Browser.Pages != 2 {
+		t.Fatalf("the second page is opened in the browser: %v %+v", names(two), two.Browser)
+	}
+	if two.Browser.Requests <= one.Browser.Requests {
+		t.Errorf("requests count both pages: %d vs %d", two.Browser.Requests, one.Browser.Requests)
+	}
+}

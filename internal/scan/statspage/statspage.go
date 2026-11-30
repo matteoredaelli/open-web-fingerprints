@@ -64,6 +64,7 @@ type view struct {
 	Notes                           []string
 	Checks                          *checksView
 	Lifecycle                       *lifecycleView
+	Advisories                      *advisoryView
 	Third                           *thirdView
 	Pages                           *pagesView
 	Delivery                        *deliveryView
@@ -82,6 +83,20 @@ type lcRow struct {
 	Name                          string
 	Sites, EOL, SecurityOnly, Sup int
 	EOLPct                        string
+}
+
+// advisoryView is the "Advisories" part of the page.
+type advisoryView struct {
+	Sources, Notice            string
+	Sites, WithListed, WithKEV int
+	ListedPct, KEVPct          string
+	CVEs, KEV                  []bar
+	Techs                      []advRow
+}
+
+type advRow struct {
+	Name               string
+	Sites, Listed, KEV int
 }
 
 // thirdView is the "Third parties" part of the page.
@@ -268,6 +283,26 @@ func build(s *scan.Stats, opt Options) view {
 			lv.Techs = append(lv.Techs, lcRow{Name: t.Name, Sites: t.Sites, EOL: t.EOL, SecurityOnly: t.SecurityOnly, Sup: t.Supported, EOLPct: pct(t.ShareEOL)})
 		}
 		v.Lifecycle = lv
+	}
+	if a := s.Advisories; a != nil {
+		av := &advisoryView{Notice: a.Notice, Sites: a.Sites, WithListed: a.WithListed, WithKEV: a.WithKEV,
+			ListedPct: pct(a.ShareListed), KEVPct: pct(a.ShareKEV), CVEs: counts(a.CVEs, 15), KEV: counts(a.KnownExploited, 15)}
+		var names []string
+		for _, x := range a.Sources {
+			rev := x.Revision
+			if len(rev) > 12 {
+				rev = rev[:12]
+			}
+			names = append(names, x.Source+" @ "+rev)
+		}
+		av.Sources = strings.Join(names, ", ")
+		for i, t := range a.Technologies {
+			if i == 15 {
+				break
+			}
+			av.Techs = append(av.Techs, advRow{Name: t.Name, Sites: t.Sites, Listed: t.WithListed, KEV: t.WithKEV})
+		}
+		v.Advisories = av
 	}
 	if t := s.ThirdParties; t != nil {
 		den := float64(t.Sites)

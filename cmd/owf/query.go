@@ -473,7 +473,7 @@ func newFingerprintCmd(o *options) *cobra.Command {
 			return nil
 		},
 	}
-	c.AddCommand(list, validate, newFingerprintTestCmd(o), newFingerprintLintCmd(o), newFingerprintCorrectCmd(o))
+	c.AddCommand(list, validate, newFingerprintTestCmd(o), newFingerprintLintCmd(o), newFingerprintCorrectCmd(o), newFingerprintDeprecateCmd(o))
 	return c
 }
 

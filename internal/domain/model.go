@@ -228,9 +228,12 @@ type Fingerprint struct {
 	Validation *Validation `json:"validation,omitempty"`
 	// Correction records a reviewer's change to one field of the rule, with the value
 	// the source gave. The upstream value also stays in Raw.
-	Correction *Correction     `json:"correction,omitempty"`
-	Provenance []Provenance    `json:"provenance"`
-	Raw        json.RawMessage `json:"raw,omitempty"`
+	Correction *Correction `json:"correction,omitempty"`
+	// Deprecation records a reviewer's decision to switch the rule off (Status is
+	// deprecated), with the reason. Only a reviewer sets it; refreshes keep it.
+	Deprecation *Deprecation    `json:"deprecation,omitempty"`
+	Provenance  []Provenance    `json:"provenance"`
+	Raw         json.RawMessage `json:"raw,omitempty"`
 }
 
 // Correction is a reviewed change to a rule that the source got wrong. The importer
@@ -244,6 +247,14 @@ type Correction struct {
 	Value    string    `json:"value"`
 	Reason   string    `json:"reason"`
 	At       time.Time `json:"at"`
+}
+
+// Deprecation is a reviewer's decision that a rule must not be evaluated: the source
+// wrote it, but it matches far more than the product it names. The rule stays in the
+// registry with its provenance; only its status changes.
+type Deprecation struct {
+	Reason string    `json:"reason"`
+	At     time.Time `json:"at"`
 }
 
 // CorrectableFields are the rule fields a reviewer may correct.

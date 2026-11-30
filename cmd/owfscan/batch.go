@@ -33,17 +33,19 @@ func newBatchCmd() *cobra.Command {
 			"--browser, and the headers that change on every call are left out. A run can be stopped\n" +
 			"(Ctrl-C) and resumed: finished sites are not scanned again.",
 	}
-	c.AddCommand(newBatchRunCmd(), newBatchStatusCmd(), newBatchRulesCmd())
+	c.AddCommand(newBatchRunCmd(), newBatchStatusCmd(), newBatchRulesCmd(), newBatchExportCmd())
 	return c
 }
 
 func newBatchRunCmd() *cobra.Command {
-	var db, registry, verifyCache, lifecycleFile string
+	var db, registry, verifyCache, lifecycleFile, vulnsFile string
 	var lists, extract []string
 	var workers, limit, depth, maxPages int
 	var rate float64
 	var timeout time.Duration
-	var retry, noDNS, noFavicon, quiet, doChecks bool
+	var retry, noDNS, noFavicon, quiet, doChecks, useBrowser bool
+	var chrome string
+	var browserPages int
 	var ex extraFlags
 	c := &cobra.Command{
 		Use:   "run <list>",
@@ -114,6 +116,21 @@ func newBatchRunCmd() *cobra.Command {
 					return err
 				}
 			}
+			if browserPages < 1 || browserPages > client.MaxBrowserPages {
+				return fmt.Errorf("--browser-pages must be between 1 and %d", client.MaxBrowserPages)
+			}
+			if browserPages > 1 && (!useBrowser || depth < 1) {
+				return fmt.Errorf("--browser-pages above 1 needs --browser and --depth 1")
+			}
+			opt.Browser, opt.BrowserPages = useBrowser, browserPages
+			if chrome != "" {
+				opt.BrowserPath = chrome
+			}
+			if vulnsFile != "" {
+				if opt.Vulns, err = client.LoadVulns(vulnsFile); err != nil {
+					return err
+				}
+			}
 			if err := client.ValidateSelectors(extract); err != nil {
 				return fmt.Errorf("--extract: %w", err)
 			}
@@ -159,6 +176,10 @@ func newBatchRunCmd() *cobra.Command {
 	ex.add(c)
 	c.Flags().BoolVar(&doChecks, "checks", false, "also review headers, connection and mail records of each site, and read robots.txt and /.well-known/security.txt (up to two more GETs per site; robots.txt honoured); the statistics then include them")
 	c.Flags().StringVar(&lifecycleFile, "lifecycle", "", "lifecycle file (`owf lifecycle build`): store the support status of each detected version (a lookup; `stats --lifecycle` can also add it later)")
+	c.Flags().BoolVar(&useBrowser, "browser", false, "also open the home page of each site in headless Chrome (one browser per scan at a time, so --workers browsers at once: slow and heavy; runs the sites' JavaScript through the scanner's guarded proxy; see docs/owfscan.md)")
+	c.Flags().StringVar(&chrome, "chrome", envOr("OWFSCAN_CHROME", ""), "Chrome or Chromium executable for --browser (env OWFSCAN_CHROME; default: the usual places)")
+	c.Flags().IntVar(&browserPages, "browser-pages", 1, "with --browser and --depth 1, how many pages (the home page included) are opened in the browser (1 to 5)")
+	c.Flags().StringVar(&vulnsFile, "vulns", "", "vulnerabilities file (`owf vuln build`): store the advisories that name each detected version as affected (a lookup in your feeds; not a verdict on the site)")
 	c.Flags().StringArrayVar(&extract, "extract", nil, "read the text of the elements a CSS selector matches on every page (repeatable, at most 10), e.g. h1; kept in the stored results, never in the statistics")
 	c.Flags().StringArrayVar(&lists, "list", nil, "mark third-party domains with a list of your own, category=format:path (repeatable); the project ships no list")
 	c.Flags().BoolVar(&quiet, "quiet", false, "do not print each site")

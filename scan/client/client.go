@@ -30,6 +30,7 @@ import (
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/scanner"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/thirdparty"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/web"
+	"github.com/matteoredaelli/open-web-fingerprints/internal/vuln"
 	"github.com/matteoredaelli/open-web-fingerprints/scan"
 	"github.com/matteoredaelli/open-web-fingerprints/schemas"
 )
@@ -112,6 +113,34 @@ func ParseLifecycle(b []byte) (*Lifecycle, error) {
 		return nil, err
 	}
 	return &Lifecycle{d}, nil
+}
+
+// MaxBrowserPages is the most pages of one scan that Options.BrowserPages can open in the browser.
+const MaxBrowserPages = scanner.MaxBrowserPages
+
+// Vulns is a vulnerabilities file written by `owf vuln build`: published advisories keyed by CPE
+// vendor and product. It is safe to share between concurrent scans.
+type Vulns struct{ d *vuln.Document }
+
+// LoadVulns reads a vulnerabilities file. It must satisfy the vulnerabilities schema.
+func LoadVulns(path string) (*Vulns, error) {
+	b, err := os.ReadFile(path) //nolint:gosec // the path is the caller's
+	if err != nil {
+		return nil, err
+	}
+	return ParseVulns(b)
+}
+
+// ParseVulns is LoadVulns on bytes.
+func ParseVulns(b []byte) (*Vulns, error) {
+	if err := schemas.ValidateVulnerabilities(b); err != nil {
+		return nil, fmt.Errorf("vulns: %w", err)
+	}
+	d, err := vuln.Parse(b)
+	if err != nil {
+		return nil, err
+	}
+	return &Vulns{d}, nil
 }
 
 // ThirdPartyLists are lists of domains the caller chose (an ads or tracking list, in hosts,
@@ -209,6 +238,9 @@ type Options struct {
 	// Delivery looks at http://, the other form of the host name and compression (up to three
 	// requests); the result's Checks.Delivery has it.
 	Delivery bool
+	// JARM adds the JARM fingerprint of the host's TLS stack: ten TLS handshakes that are not
+	// completed, no HTTP. Opt-in.
+	JARM bool
 	// Legal reads VAT numbers and the links to privacy, cookie, terms and imprint pages. Opt-in:
 	// a VAT number can identify a person.
 	Legal bool
@@ -218,6 +250,11 @@ type Options struct {
 	// Lifecycle adds the support status of the release line of every detected technology that
 	// has a version and that the file knows. Nothing is fetched. Nil: not asked.
 	Lifecycle *Lifecycle
+
+	// Vulns lists, for every detected technology that has a version and that the file knows, the
+	// advisories that name the version as affected. Nothing is fetched or tested. It is not a
+	// verdict on the site (see the notice in the result). Nil: not asked.
+	Vulns *Vulns
 
 	// Extract are CSS selectors whose values are read from every page: "h1", "h2::text",
 	// "a.cta::attr(href)" (the suffixes of the registry's dom rules; nothing is executed). At
@@ -234,6 +271,11 @@ type Options struct {
 	BrowserTimeout     time.Duration
 	BrowserSettle      time.Duration
 	BrowserMaxRequests int
+	// BrowserPages is how many pages of a crawl (Depth) are opened in the browser, the first one
+	// included (0 or 1: only the first; at most 5). Each costs a browser run.
+	BrowserPages int
+	// ScreenshotFile, with Browser, is a file the first page's screenshot is written to (PNG).
+	ScreenshotFile string
 
 	// MinHealth keeps only rules at least this healthy: broken (all), degraded, unknown, ok.
 	MinHealth string
@@ -258,17 +300,20 @@ func (o Options) internal(reg *Registry) scanner.Options {
 		Related: o.Related, RelatedMax: o.RelatedMax, RelatedTLDs: o.RelatedTLDs,
 		Active: o.Active, ActiveMax: o.ActiveMax, ActiveMaxBody: o.ActiveMaxBody, Checks: o.Checks,
 		Browser: o.Browser, BrowserPath: o.BrowserPath, BrowserTimeout: o.BrowserTimeout,
-		BrowserSettle: o.BrowserSettle, BrowserMaxRequests: o.BrowserMaxRequests,
+		BrowserSettle: o.BrowserSettle, BrowserMaxRequests: o.BrowserMaxRequests, BrowserPages: o.BrowserPages, ScreenshotFile: o.ScreenshotFile,
 		MinHealth: o.MinHealth, MaxEvidence: o.MaxEvidence, DropHeaders: o.DropHeaders,
 		Version: o.Version, Now: o.Now,
 	}
-	io.SiteFiles, io.Delivery, io.Legal = o.SiteFiles, o.Delivery, o.Legal
+	io.SiteFiles, io.Delivery, io.Legal, io.JARM = o.SiteFiles, o.Delivery, o.Legal, o.JARM
 	io.FromSitemap, io.Languages, io.LanguagesMax = o.FromSitemap, o.Languages, o.LanguagesMax
 	if o.ASN != nil {
 		io.ASN = o.ASN.d
 	}
 	if o.Lifecycle != nil {
 		io.Lifecycle = o.Lifecycle.d
+	}
+	if o.Vulns != nil {
+		io.Vulns = o.Vulns.d
 	}
 	if o.ThirdPartyLists != nil {
 		io.ThirdPartyLists = o.ThirdPartyLists.l

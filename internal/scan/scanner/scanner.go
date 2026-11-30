@@ -14,11 +14,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"time"
 
 	"github.com/matteoredaelli/open-web-fingerprints/internal/domain"
@@ -29,9 +32,11 @@ import (
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/checks"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/engine"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/fetch"
+	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/jarm"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/observe"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/thirdparty"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/web"
+	"github.com/matteoredaelli/open-web-fingerprints/internal/vuln"
 	"github.com/matteoredaelli/open-web-fingerprints/scan"
 	"github.com/matteoredaelli/open-web-fingerprints/schemas"
 )
@@ -158,6 +163,9 @@ type Options struct {
 	// Lifecycle, when set, adds the support status of the release line of each detected version
 	// (see package lifecycle). It is a lookup: nothing is fetched.
 	Lifecycle *lifecycle.Document
+	// Vulns, when set, lists the advisories that name each detected version as affected (see
+	// package vuln). It is a lookup: nothing is fetched or tested.
+	Vulns *vuln.Document
 	// Extract are the selectors whose values are read from every page (see web.ParseSelectors).
 	Extract []web.Selector
 	// ThirdPartyLists mark the third-party domains found on the pages with the user's lists
@@ -168,6 +176,9 @@ type Options struct {
 	// compression (up to three requests). Both honour robots.txt and are part of Checks.
 	SiteFiles bool
 	Delivery  bool
+	// JARM opens ten TLS handshakes to the host (never completed, no HTTP) and keeps the JARM
+	// fingerprint of its TLS stack. Opt-in.
+	JARM bool
 	// Legal reads VAT numbers and policy links from the pages (personal data in some cases: opt-in).
 	Legal bool
 	// ASN, when set, adds the network of each address of the host (see package asn).
@@ -183,6 +194,13 @@ type Options struct {
 	// bounds the requests the page may make (0: the browser package's defaults).
 	BrowserSettle      time.Duration
 	BrowserMaxRequests int
+	// BrowserPages is how many pages of a crawl (--depth) are opened in the browser, the first
+	// one included (0 or 1: only the first; at most MaxBrowserPages). Each page costs a browser
+	// run: its load, the settle wait and the requests its scripts make.
+	BrowserPages int
+	// ScreenshotFile, with Browser, is a file the screenshot of the first page is written to
+	// (PNG, mode 0600). Empty: none is taken.
+	ScreenshotFile string
 	// MaxDelay caps a robots.txt Crawl-delay; ActiveMaxBody is how much of a probe answer
 	// is kept; MaxEvidence is how many matching rules are listed for a technology
 	// (0: the defaults of each).
@@ -245,7 +263,7 @@ func Scan(ctx context.Context, opt Options, target string) (*scan.Result, error)
 		}
 		br, err := browser.Run(ctx, browser.Options{
 			ChromePath: opt.BrowserPath, Timeout: opt.BrowserTimeout, Settle: opt.BrowserSettle, MaxRequests: opt.BrowserMaxRequests, AllowPrivate: opt.Fetch.AllowPrivate,
-			Paths: opt.Registry.Engine.JSGlobals(), UserAgent: ua,
+			Paths: opt.Registry.Engine.JSGlobals(), UserAgent: ua, Screenshot: opt.ScreenshotFile != "",
 		}, ob.Page.FinalURL)
 		switch {
 		case errors.Is(err, browser.ErrNoChrome):
@@ -254,11 +272,50 @@ func Scan(ctx context.Context, opt Options, target string) (*scan.Result, error)
 			browserWarn = append(browserWarn, scan.Warning{Code: "browser_failed", Message: err.Error(), Ref: ob.Page.FinalURL})
 		default:
 			ob.Observation.JS, ob.Observation.XHR, ob.Observation.RequestHosts = br.Globals, br.XHR, br.Hosts
+			staticHosts := web.HTMLHosts(ob.HTML, ob.Page.FinalURL)
 			// The document after scripts ran replaces the source for the rules and the extraction.
 			ob.HTML, ob.Observation.HTML = []byte(br.DOM), br.DOM
-			browserInfo = &scan.Browser{Version: br.Version, Requests: br.Requests, Blocked: br.Blocked, TimedOut: br.TimedOut, Globals: len(br.Globals)}
+			browserInfo = &scan.Browser{Version: br.Version, Requests: br.Requests, Blocked: br.Blocked, TimedOut: br.TimedOut, Globals: len(br.Globals),
+				Resources: browserResources(br.Resources, staticHosts, web.RegistrableDomain(final.Hostname()))}
+			if opt.ScreenshotFile != "" {
+				if len(br.Screenshot) == 0 {
+					browserWarn = append(browserWarn, scan.Warning{Code: "screenshot_failed", Message: "the browser could not capture the page", Ref: ob.Page.FinalURL})
+				} else if err := os.WriteFile(opt.ScreenshotFile, br.Screenshot, 0o600); err != nil {
+					browserWarn = append(browserWarn, scan.Warning{Code: "screenshot_failed", Message: err.Error(), Ref: opt.ScreenshotFile})
+				} else {
+					browserInfo.Screenshot = &scan.Screenshot{File: opt.ScreenshotFile, Bytes: len(br.Screenshot), Width: 1280, Height: 800}
+				}
+			}
 			if br.TimedOut {
 				browserWarn = append(browserWarn, scan.Warning{Code: "browser_timeout", Message: "the page had not settled in time; what had loaded was used", Ref: ob.Page.FinalURL})
+			}
+		}
+	}
+	browsed := map[int]bool{}
+	if browserInfo != nil {
+		browsed[0] = true
+		browserInfo.Pages = 1
+		for i := 1; i < len(crawl.Pages) && i < min(opt.BrowserPages, MaxBrowserPages); i++ {
+			p := crawl.Pages[i]
+			br, err := browser.Run(ctx, browser.Options{
+				ChromePath: opt.BrowserPath, Timeout: opt.BrowserTimeout, Settle: opt.BrowserSettle, MaxRequests: opt.BrowserMaxRequests, AllowPrivate: opt.Fetch.AllowPrivate,
+				Paths: opt.Registry.Engine.JSGlobals(), UserAgent: browserUA(opt),
+			}, p.Page.FinalURL)
+			if err != nil {
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+				browserWarn = append(browserWarn, scan.Warning{Code: "browser_failed", Message: err.Error(), Ref: p.Page.FinalURL})
+				continue
+			}
+			p.Observation.JS, p.Observation.XHR, p.Observation.RequestHosts = br.Globals, br.XHR, br.Hosts
+			p.HTML, p.Observation.HTML = []byte(br.DOM), br.DOM
+			browsed[i] = true
+			browserInfo.Pages++
+			browserInfo.Requests += br.Requests
+			browserInfo.Blocked += br.Blocked
+			if br.TimedOut {
+				browserWarn = append(browserWarn, scan.Warning{Code: "browser_timeout", Message: "the page had not settled in time; what had loaded was used", Ref: p.Page.FinalURL})
 			}
 		}
 	}
@@ -273,10 +330,13 @@ func Scan(ctx context.Context, opt Options, target string) (*scan.Result, error)
 		if i == 0 {
 			// Host-level observations belong to the first page.
 			in.DNSLooked, in.HasTLS, in.FaviconTried, in.RobotsFetched = ob.DNSLooked, ob.Host.TLS != nil, ob.FaviconTried, crawl.RobotsFetched
-			in.HasBrowser = browserInfo != nil
+			in.HasBrowser = browsed[0]
 			if probed != nil {
 				in.ActiveOn, in.ProbesSent = true, probed.Sent
 			}
+		}
+		if i > 0 {
+			in.HasBrowser = browsed[i]
 		}
 		outs = append(outs, opt.Registry.Engine.Run(in, engine.Options{MinHealth: opt.MinHealth}))
 	}
@@ -303,6 +363,9 @@ func Scan(ctx context.Context, opt Options, target string) (*scan.Result, error)
 	if opt.Lifecycle != nil {
 		res.LifecycleSource, res.Warnings = applyLifecycle(opt.Lifecycle, res.Technologies, res.Registry.ContentSHA256, started, res.Warnings)
 	}
+	if opt.Vulns != nil {
+		res.AdvisorySource, res.Warnings = applyAdvisories(opt.Vulns, res.Technologies, res.Registry.ContentSHA256, res.Warnings)
+	}
 	res.Browser = browserInfo
 	if probed != nil {
 		r := probed.Report
@@ -315,6 +378,7 @@ func Scan(ctx context.Context, opt Options, target string) (*scan.Result, error)
 		}
 		pg.Facts = web.PageFacts(p.HTML, pg.FinalURL)
 		pg.Hygiene = web.PageHygiene(p.HTML, pg.FinalURL)
+		pg.BodyHash = web.BodyHash(p.HTML)
 		res.Identifiers = mergeIdentifiers(res.Identifiers, web.PageIdentifiers(p.HTML, pg.FinalURL))
 		res.Extracts = append(res.Extracts, web.Select(p.HTML, pg.FinalURL, opt.Extract)...)
 		res.Pages = append(res.Pages, pg)
@@ -373,6 +437,11 @@ func Scan(ctx context.Context, opt Options, target string) (*scan.Result, error)
 		h := ob.Host
 		if opt.ASN != nil {
 			h.ASN = lookupASN(opt.ASN, h.IPs)
+		}
+		if opt.JARM {
+			if w := runJARM(ctx, opt, final, &h); w != nil {
+				res.Warnings = append(res.Warnings, *w)
+			}
 		}
 		res.Host = &h
 	}
@@ -488,4 +557,70 @@ func lookupASN(db *asn.DB, ips []string) []scan.HostASN {
 		}
 	}
 	return out
+}
+
+// MaxBrowserPages is the most pages of one scan that are opened in the browser.
+const MaxBrowserPages = 5
+
+func browserUA(opt Options) string {
+	if opt.Fetch.UserAgent != "" {
+		return opt.Fetch.UserAgent
+	}
+	return fetch.DefaultUserAgent
+}
+
+// browserResources turns the browser's per-host request counts into the result's list, sorted by
+// the number of requests (then by host). own is the site's registrable domain.
+func browserResources(counts map[string]map[string]int, static map[string]bool, own string) []scan.BrowserHost {
+	var out []scan.BrowserHost
+	for host, types := range counts {
+		h := scan.BrowserHost{Host: host, Domain: web.RegistrableDomain(host), Types: types, InHTML: static[host]}
+		for _, n := range types {
+			h.Count += n
+		}
+		h.ThirdParty = h.Domain != own
+		out = append(out, h)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Count != out[j].Count {
+			return out[i].Count > out[j].Count
+		}
+		return out[i].Host < out[j].Host
+	})
+	return out
+}
+
+// runJARM fingerprints the TLS stack of the final host and records it in h.TLS. It connects to
+// the first address the scan resolved, through the same address guard as the page fetches, and
+// pauses between probes. A site that is not on https, or has no address, is skipped with a warning.
+func runJARM(ctx context.Context, opt Options, final *url.URL, h *scan.Host) *scan.Warning {
+	skip := func(msg string) *scan.Warning {
+		return &scan.Warning{Code: "jarm_skipped", Message: msg, Ref: final.Host}
+	}
+	if final.Scheme != "https" {
+		return skip("the site was not read over https")
+	}
+	if len(h.IPs) == 0 {
+		return skip("no address was resolved")
+	}
+	port := 443
+	if p := final.Port(); p != "" {
+		n, err := strconv.Atoi(p)
+		if err != nil {
+			return skip("bad port")
+		}
+		port = n
+	}
+	fo := opt.Fetch
+	r, err := jarm.Fingerprint(ctx, fetch.NewTransport(fo).DialContext, final.Hostname(), port, jarm.Options{
+		Address: net.JoinHostPort(h.IPs[0], strconv.Itoa(port)), Pause: opt.Delay,
+	})
+	if err != nil {
+		return &scan.Warning{Code: "jarm_failed", Message: err.Error(), Ref: final.Host}
+	}
+	if h.TLS == nil {
+		h.TLS = &scan.TLS{}
+	}
+	h.TLS.JARM = r.Hash
+	return nil
 }

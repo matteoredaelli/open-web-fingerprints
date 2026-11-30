@@ -167,3 +167,24 @@ func TestRendersPagesDeliveryHosting(t *testing.T) {
 		t.Error("escaping")
 	}
 }
+
+func TestRendersAdvisories(t *testing.T) {
+	s := sample()
+	if strings.Contains(render(t, s), "Published advisories") {
+		t.Error("no data, no section")
+	}
+	s.Advisories = &scan.StatsAdvisories{
+		Sources: []scan.AdvisorySource{{Source: "nist-nvd", Revision: "0123456789abcdef0123", License: "x", Redistributable: "unreviewed"}},
+		Notice:  "not a verdict <b>", Sites: 40, WithListed: 10, WithKEV: 4, ShareListed: 0.25, ShareKEV: 0.1,
+		Technologies:   []scan.StatAdvisoryTech{{Name: "nginx <i>", Sites: 30, WithListed: 10, WithKEV: 4}},
+		CVEs:           []scan.StatCount{{Name: "CVE-2021-23017", Sites: 8, Share: 0.2}},
+		KnownExploited: []scan.StatCount{{Name: "CVE-2023-44487", Sites: 4, Share: 0.1}},
+	}
+	out := render(t, s)
+	for _, want := range []string{"Published advisories for the versions found", "nist-nvd @ 0123456789ab", "CVE-2021-23017", "CVE-2023-44487",
+		"10 of 40 sites with a covered version (25.0%)", "nginx &lt;i&gt;", "not a verdict &lt;b&gt;", "Not a verdict on a site"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the page lacks %q", want)
+		}
+	}
+}
