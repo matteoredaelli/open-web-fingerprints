@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 BIN := bin/owf
 
-.PHONY: help build test lint fmt vet check hooks clean addlicense license-check validate-corpus registry stats stats-page tranco filters filters-check
+.PHONY: help build test lint fmt vet check hooks clean addlicense license-check validate-corpus registry stats stats-page tranco bot-run filters filters-check
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-10s %s\n",$$1,$$2}'
@@ -87,6 +87,21 @@ stats: build ## Aggregate the batch DB into JSON statistics (BATCH_DB, STATS_FIL
 # Also writes $(STATS_FILE) (the page is made from the same aggregates).
 stats-page: build ## Write the static HTML summary page of the statistics (STATS_HTML)
 	bin/owfscan stats --db $(BATCH_DB) -o $(STATS_FILE) --html $(STATS_HTML) $(STATS_FLAGS)
+
+# bot-run: first real crawl on the top BOT_TOP of BOT_SEED into BOT_DIR (outside the repository).
+# Needs `make filters` first (no list is shipped, `bot run` refuses to start without one).
+BOT_DIR ?= $(HOME)/Downloads/github/bot-run
+BOT_SEED ?= $(TRANCO_DIR)/top$(TOP).txt
+BOT_TOP ?= 100
+BOT_BUDGET ?= 50
+BOT_DEPTH ?= 0
+bot-run: build ## Crawl the top BOT_TOP of BOT_SEED into BOT_DIR (make filters first)
+	@test -f "$(BOT_SEED)" || { echo "seed list $(BOT_SEED) not found (run: make tranco TOP=$(TOP))"; exit 2; }
+	mkdir -p $(BOT_DIR)
+	head -$(BOT_TOP) $(BOT_SEED) > $(BOT_DIR)/seed.txt
+	bin/owfscan bot seed $(BOT_DIR)/seed.txt --db $(BOT_DIR)/bot.db
+	bin/owfscan bot run --db $(BOT_DIR)/bot.db --registry $(REGISTRY) --depth $(BOT_DEPTH) --budget $(BOT_BUDGET) --quiet
+	bin/owfscan bot status --db $(BOT_DIR)/bot.db
 
 # tranco: download the top TOP sites of a Tranco list, scan their home pages, write the statistics.
 # Home page only, aggregates only. Work files go to TRANCO_DIR (outside the repository).
