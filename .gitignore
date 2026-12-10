@@ -13,6 +13,13 @@ coverage.out
 /registry.json
 *.registry.json
 
+# lifecycle dataset from endoflife.date: same guard, legal review pending (owf lifecycle build regenerates it)
+/lifecycle.json
+
+# local scan/crawl artifacts: block lists (third-party data), stats output, crawler files
+/filters/
+/stats.json
+
 # personal working notes
 /TODO.md
 owf.json
