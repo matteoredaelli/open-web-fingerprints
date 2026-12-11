@@ -58,3 +58,39 @@ func TestKeysOf(t *testing.T) {
 		t.Errorf("%v", k)
 	}
 }
+
+func TestPlaceholderKeysNeverLink(t *testing.T) {
+	ph := "google_adsense pub-1234567890123456"
+	sites := []Site{
+		{"a.example", []string{ph, "hotjar 7"}},
+		{"b.example", []string{ph, "hotjar 7"}},
+		{"c.example", []string{ph}}, // only the placeholder: links nothing
+	}
+	r := Build(sites, 0, 0)
+	if len(r.Clusters) != 1 || strings.Join(r.Clusters[0].Sites, ",") != "a.example,b.example" {
+		t.Errorf("clusters %+v", r.Clusters)
+	}
+	for _, s := range r.Clusters[0].Shared {
+		if s.Key == ph {
+			t.Error("a placeholder key is shared evidence")
+		}
+	}
+	// Seen on however many sites (one counts too), always listed: nothing is dropped silently.
+	if len(r.Placeholders) != 1 || r.Placeholders[0].Key != ph || r.Placeholders[0].Sites != 3 {
+		t.Errorf("placeholders %+v", r.Placeholders)
+	}
+	if r.Linked != 2 {
+		t.Errorf("linked %d", r.Linked)
+	}
+}
+
+func TestIsPlaceholder(t *testing.T) {
+	if !IsPlaceholder("google_adsense pub-1234567890123456") {
+		t.Error("the documented placeholder is a placeholder")
+	}
+	for _, k := range []string{"google_adsense pub-9", "certificate organization Acme SpA", "", "google_adsense"} {
+		if IsPlaceholder(k) {
+			t.Errorf("%q is not a placeholder", k)
+		}
+	}
+}

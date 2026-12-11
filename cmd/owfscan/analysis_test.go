@@ -69,6 +69,9 @@ func TestClusterAndRulesCommands(t *testing.T) {
 	for d, id := range map[string]string{"a.example": "111", "b.example": "111", "c.example": "222"} {
 		r := baseResult("8.1.0")
 		r.Identifiers = []scan.Identifier{{Kind: "hotjar", Value: id}}
+		if id == "111" { // the two linked sites also share the AdSense documentation value
+			r.Identifiers = append(r.Identifiers, scan.Identifier{Kind: "google_adsense", Value: "pub-1234567890123456"})
+		}
 		b, _ := json.Marshal(r)
 		_ = st.SaveDone(ctx, d, 200, b, time.Now())
 	}
@@ -77,6 +80,12 @@ func TestClusterAndRulesCommands(t *testing.T) {
 	out, err := run(t, "", "cluster", "--db", db)
 	if err != nil || !strings.Contains(out, "GROUP 1 (2 sites): a.example, b.example") || !strings.Contains(out, "hotjar 111") || strings.Contains(out, "c.example") {
 		t.Fatalf("%v\n%s", err, out)
+	}
+	if !strings.Contains(out, "placeholder keys were ignored") || !strings.Contains(out, "google_adsense pub-1234567890123456") {
+		t.Errorf("the placeholder key must be listed as ignored:\n%s", out)
+	}
+	if n := strings.Count(out, "google_adsense pub-1234567890123456"); n != 1 {
+		t.Errorf("the placeholder key appears %d times, it must not be shared evidence:\n%s", n, out)
 	}
 	if _, err := run(t, "", "cluster", "--db", db, "--min-size", "1"); err == nil {
 		t.Error("min size below 2 must be refused")

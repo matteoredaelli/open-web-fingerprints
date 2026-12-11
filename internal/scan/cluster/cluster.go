@@ -18,6 +18,22 @@ import (
 // anything (a shared certificate organization of a hosting company, for example).
 const DefaultMaxKeySites = 25
 
+// placeholderKeys never link sites: each is a value that pages copy verbatim from the
+// provider's documentation, so it belongs to no one. A key here stays visible: Build lists
+// the keys it ignored, with the sites it saw them on, so nothing is dropped silently. Add a
+// value only with evidence from a real run. google_adsense pub-1234567890123456 is Google's
+// own example value; the Tranco top-1000 run of 2026-12-10 had it on three unrelated news
+// sites (focus.de, spiegel.de, n-tv.de).
+var placeholderKeys = map[string]bool{
+	"google_adsense pub-1234567890123456": true,
+}
+
+// IsPlaceholder reports whether a key of KeysOf is a documentation value rather than an
+// account: such a key never links sites.
+func IsPlaceholder(key string) bool {
+	return placeholderKeys[key]
+}
+
 // KeysOf returns the keys of one result.
 func KeysOf(r *scan.Result) []string {
 	seen := map[string]bool{}
@@ -59,14 +75,16 @@ type Cluster struct {
 
 // Result is the grouping.
 type Result struct {
-	Sites    int       `json:"sites"`
-	Linked   int       `json:"linked_sites"`
-	Ignored  []Shared  `json:"ignored_keys"`
-	Clusters []Cluster `json:"clusters"`
+	Sites        int       `json:"sites"`
+	Linked       int       `json:"linked_sites"`
+	Ignored      []Shared  `json:"ignored_keys"`
+	Placeholders []Shared  `json:"placeholder_keys"`
+	Clusters     []Cluster `json:"clusters"`
 }
 
 // Build groups the sites. A key on one site links nothing; a key on more than maxKeySites sites
-// is ignored and listed. Clusters smaller than minSize are left out. Largest first.
+// is ignored and listed; a placeholder key (a documentation value) never links and is listed,
+// on however many sites it was seen. Clusters smaller than minSize are left out. Largest first.
 func Build(sites []Site, maxKeySites, minSize int) *Result {
 	if maxKeySites <= 0 {
 		maxKeySites = DefaultMaxKeySites
@@ -91,10 +109,13 @@ func Build(sites []Site, maxKeySites, minSize int) *Result {
 		}
 		return x
 	}
-	out := &Result{Sites: len(sites), Ignored: []Shared{}, Clusters: []Cluster{}}
+	out := &Result{Sites: len(sites), Ignored: []Shared{}, Placeholders: []Shared{}, Clusters: []Cluster{}}
 	used := map[string]bool{}
+	placeholders := map[string]int{}
 	for k, idx := range byKey {
 		switch {
+		case IsPlaceholder(k):
+			placeholders[k] = len(idx)
 		case len(idx) < 2:
 		case len(idx) > maxKeySites:
 			out.Ignored = append(out.Ignored, Shared{Key: k, Sites: len(idx)})
@@ -145,5 +166,9 @@ func Build(sites []Site, maxKeySites, minSize int) *Result {
 		return out.Clusters[i].Sites[0] < out.Clusters[j].Sites[0]
 	})
 	sort.Slice(out.Ignored, func(i, j int) bool { return out.Ignored[i].Key < out.Ignored[j].Key })
+	for k, n := range placeholders {
+		out.Placeholders = append(out.Placeholders, Shared{Key: k, Sites: n})
+	}
+	sort.Slice(out.Placeholders, func(i, j int) bool { return out.Placeholders[i].Key < out.Placeholders[j].Key })
 	return out
 }

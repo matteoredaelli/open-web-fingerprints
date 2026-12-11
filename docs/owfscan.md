@@ -755,7 +755,11 @@ identifiers by kind, freshness), `delivery` (shares of the sites asked with `--s
 - **`owfscan cluster --db batch.db`** links the sites of a batch that share an identifier (Google Analytics,
   Tag Manager, AdSense, Facebook pixel, Hotjar, Clarity, Matomo) or name the same organization in their
   certificate; links chain (A-B and B-C make one group). Each group lists what links it. A key on more than
-  `--max-key-sites` (25) sites is ignored as too common and listed. It is evidence, not proof of ownership, and
+  `--max-key-sites` (25) sites is ignored as too common and listed. A fixed list of placeholder values —
+  documentation examples that pages copy verbatim, so they belong to no one — never links and is listed
+  under `placeholder_keys`, on however many sites it was seen (the list starts with Google's AdSense example
+  `pub-1234567890123456`, seen on three unrelated news sites in the first Tranco run; a value is added only
+  with evidence from a real run). It is evidence, not proof of ownership, and
   it names sites: it is site-level data, kept apart from `stats`.
 - **`owfscan batch rules --db batch.db`** lists the registry rules that matched on most sites, with technology,
   source and health. A rule on a large share of sites may be right or a false positive: it says where to look.

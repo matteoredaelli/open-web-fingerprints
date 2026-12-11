@@ -108,7 +108,9 @@ func newClusterCmd() *cobra.Command {
 			"analytics, advertising or tag identifier (Google Analytics, Tag Manager, AdSense, Facebook pixel,\n" +
 			"Hotjar, Clarity, Matomo) or name the same organization in their certificate. Links chain:\n" +
 			"if A shares with B and B with C, the three are one group. Each group lists what links it.\n" +
-			"A key on more than --max-key-sites sites is ignored as too common (and listed).\n\n" +
+			"A key on more than --max-key-sites sites is ignored as too common (and listed), and a fixed\n" +
+			"list of placeholder values (documentation examples that pages copy verbatim) never links\n" +
+			"and is listed.\n\n" +
 			"It is evidence, not proof of ownership. The output names sites: it is site-level data, kept\n" +
 			"apart from `owfscan stats`.",
 		Args: cobra.NoArgs,
@@ -154,6 +156,12 @@ func newClusterCmd() *cobra.Command {
 			if len(res.Ignored) > 0 {
 				fmt.Fprintf(out, "\n%d keys on more than %d sites were ignored as too common:\n", len(res.Ignored), maxKey)
 				for _, s := range res.Ignored {
+					fmt.Fprintf(out, "  %d sites: %s\n", s.Sites, s.Key)
+				}
+			}
+			if len(res.Placeholders) > 0 {
+				fmt.Fprintf(out, "\n%d placeholder keys were ignored (documentation values, not accounts):\n", len(res.Placeholders))
+				for _, s := range res.Placeholders {
 					fmt.Fprintf(out, "  %d sites: %s\n", s.Sites, s.Key)
 				}
 			}
