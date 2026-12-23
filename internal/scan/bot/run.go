@@ -37,7 +37,7 @@ type RunOptions struct {
 	Workers  int
 	Owner    string        // names this run in leases; default host-pid
 	LeaseTTL time.Duration // default 10m
-	Timeout  time.Duration // time allowed to one domain, the www. retry included (default 90s)
+	Timeout  time.Duration // network time allowed to one domain, the www. retry included; politeness waits do not count (default 90s)
 	// Budget is the most domains claimed in this run (0: no limit); Until stops the run
 	// after this long (0: no limit).
 	Budget int
@@ -77,6 +77,9 @@ func (o *RunOptions) defaults() {
 	}
 	if o.Timeout <= 0 {
 		o.Timeout = 90 * time.Second
+	}
+	if o.Now == nil {
+		o.Now = time.Now
 	}
 	if o.Revisit <= 0 {
 		o.Revisit = 30 * 24 * time.Hour
@@ -251,7 +254,7 @@ func (r *runner) process(ctx context.Context, job Job) (string, error) {
 			return "blocked", r.st.Block(ctx, d, "category "+v.Category, v.List)
 		}
 	}
-	sctx, cancel := context.WithTimeout(ctx, o.Timeout)
+	sctx, cancel := withBudget(ctx, o.Timeout, o.Now)
 	defer cancel()
 	hbDone := make(chan struct{})
 	var lost atomic.Bool
@@ -275,6 +278,9 @@ func (r *runner) process(ctx context.Context, job Job) (string, error) {
 	res, err := o.Scan(sctx, "https://"+d)
 	if err != nil && strings.Contains(err.Error(), "no such host") && !strings.HasPrefix(d, "www.") {
 		res, err = o.Scan(sctx, "https://www."+d)
+	}
+	if b, ok := sctx.Value(budgetKey{}).(*budget); ok && err != nil && b.exhausted() {
+		err = context.DeadlineExceeded
 	}
 	cancel()
 	<-hbDone

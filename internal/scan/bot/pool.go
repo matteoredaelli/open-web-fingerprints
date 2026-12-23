@@ -212,6 +212,10 @@ func (p *Pool) delay(e *hostEntry) time.Duration {
 // wait takes the next free slot of the host and then of the global rate. The host's slot
 // is reserved first and slept alone, so a slow host does not hold back the others.
 func (p *Pool) wait(ctx context.Context, key string, hostDelay time.Duration) error {
+	if b, ok := ctx.Value(budgetKey{}).(*budget); ok {
+		b.pause()
+		defer b.resume()
+	}
 	p.mu.Lock()
 	now := p.o.Now()
 	s1 := now
