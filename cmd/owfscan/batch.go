@@ -43,7 +43,7 @@ func newBatchRunCmd() *cobra.Command {
 	var workers, limit, depth, maxPages int
 	var rate float64
 	var timeout time.Duration
-	var retry, noDNS, noFavicon, quiet, doChecks, useBrowser bool
+	var retry, noDNS, noFavicon, quiet, doChecks, useBrowser, keepInfra, skipNXDomain bool
 	var chrome string
 	var browserPages int
 	var ex extraFlags
@@ -82,7 +82,15 @@ func newBatchRunCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			var infra []batch.Site
+			if !keepInfra {
+				sites, infra = batch.SplitInfrastructure(sites)
+			}
 			ctx := cmd.Context()
+			var unresolved []batch.Site
+			if skipNXDomain {
+				sites, unresolved = batch.DropUnresolvable(ctx, sites, workers, batch.LookupHost)
+			}
 			st, err := batch.Open(ctx, db)
 			if err != nil {
 				return err
@@ -97,7 +105,7 @@ func newBatchRunCmd() *cobra.Command {
 					return err
 				}
 			}
-			fmt.Fprintf(cmd.ErrOrStderr(), "%d sites in the list (%d new, %d skipped as not host names)\n", len(sites), added, skipped)
+			fmt.Fprintf(cmd.ErrOrStderr(), "%d sites in the list (%d new, %d skipped as not host names, %d infrastructure domains left out, %d names that do not exist left out)\n", len(sites), added, skipped, len(infra), len(unresolved))
 
 			var opt client.Options
 			cfg.Apply(&opt)
@@ -183,6 +191,8 @@ func newBatchRunCmd() *cobra.Command {
 	c.Flags().StringArrayVar(&extract, "extract", nil, "read the text of the elements a CSS selector matches on every page (repeatable, at most 10), e.g. h1; kept in the stored results, never in the statistics")
 	c.Flags().StringArrayVar(&lists, "list", nil, "mark third-party domains with a list of your own, category=format:path (repeatable); the project ships no list")
 	c.Flags().BoolVar(&quiet, "quiet", false, "do not print each site")
+	c.Flags().BoolVar(&keepInfra, "keep-infra", false, "also scan the infrastructure domains (CDNs, DNS servers, update hosts), which are left out by default")
+	c.Flags().BoolVar(&skipNXDomain, "skip-nxdomain", false, "leave out the sites whose name does not exist in DNS (the domain and its www. name): one lookup each, before the scan; other DNS errors keep the site")
 	return c
 }
 

@@ -59,7 +59,9 @@ type Options struct {
 	CacheDir string
 	MaxAge   time.Duration
 	Now      func() time.Time
-	// Transport replaces the network transport (tests).
+	// Transport replaces the network transport. Its owner sets the time limits: the client
+	// does not add its own (a caller that waits inside the transport, as the crawler does,
+	// would have its waits counted).
 	Transport http.RoundTripper
 }
 
@@ -127,7 +129,10 @@ func New(opt Options) *Fetcher {
 		rt = NewTransport(opt)
 	}
 	f := &Fetcher{opt: opt}
-	f.client = &http.Client{Transport: rt, Jar: jar, Timeout: opt.Timeout}
+	f.client = &http.Client{Transport: rt, Jar: jar}
+	if opt.Transport == nil {
+		f.client.Timeout = opt.Timeout
+	}
 	return f
 }
 

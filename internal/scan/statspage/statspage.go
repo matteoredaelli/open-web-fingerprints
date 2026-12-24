@@ -22,6 +22,8 @@ import (
 type Options struct {
 	// Title replaces the default title.
 	Title string
+	// Nav is a bar of relative links shown above the page (a site built from many pages).
+	Nav []NavLink
 	// TopTechnologies, TopCategories and TopPairs bound the lists (defaults 30, 20, 15).
 	TopTechnologies, TopCategories, TopPairs int
 }
@@ -30,6 +32,9 @@ type Options struct {
 var source string
 
 var page = template.Must(template.New("stats").Parse(source))
+
+// NavLink is one link of the navigation bar.
+type NavLink struct{ Label, Href string }
 
 type bar struct {
 	Name, Detail string
@@ -45,6 +50,7 @@ type family struct {
 }
 
 type view struct {
+	Nav                             []NavLink
 	Families                        []family
 	Title, Generated, Scanner, List string
 	Notice, RegistryShort, Sources  string
@@ -220,6 +226,7 @@ func build(s *scan.Stats, opt Options) view {
 		MinConf: fmt.Sprintf("%.2f", s.Filters.MinConfidence), Excluded: strings.Join(s.Filters.ExcludedTech, ", "),
 		Notes: s.Notes,
 	}
+	v.Nav = opt.Nav
 	if v.Title == "" {
 		v.Title = "Web technology statistics"
 	}

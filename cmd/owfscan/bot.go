@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -12,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/bot"
+	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/config"
 )
 
 func newBotCmd() *cobra.Command {
@@ -19,11 +21,12 @@ func newBotCmd() *cobra.Command {
 		Use:   "bot",
 		Short: "The crawler: a frontier of domains kept in SQLite, with a block-list filter",
 		Long: "bot is the crawler (work in progress: see TODO.md): `seed` fills the frontier, `run` scans it,\n" +
-			"`status` shows it, `exclude` leaves a domain out, `filter` manages the block lists.\n" +
+			"`status` shows it, `rediscover` adds the domains a run left out, `exclude` leaves a domain out,\n" +
+			"`filter` manages the block lists.\n" +
 			"It reads home pages only (depth 0 or 1), makes only\n" +
 			"GETs and honours robots.txt; none of that is a setting.",
 	}
-	c.AddCommand(newBotRunCmd(), newBotStatusCmd(), newBotSeedCmd(), newBotExcludeCmd(), newBotFilterCmd())
+	c.AddCommand(newBotRunCmd(), newBotStatusCmd(), newBotSeedCmd(), newBotExcludeCmd(), newBotFilterCmd(), newBotRequeueCmd(), newBotUnblockCmd(), newBotRediscoverCmd())
 	return c
 }
 
@@ -122,7 +125,7 @@ func newBotFilterCmd() *cobra.Command {
 			return nil
 		},
 	}
-	c.AddCommand(refresh, list, check)
+	c.AddCommand(refresh, list, check, newBotFilterAddCmd(), newBotFilterRemoveCmd())
 	return c
 }
 
@@ -140,4 +143,85 @@ func skippedText(m map[string]int) string {
 		parts[i] = fmt.Sprintf("%s %d", k, m[k])
 	}
 	return "; skipped: " + strings.Join(parts, ", ")
+}
+
+// configFileForEdit is the file `filter add|remove` change: the one loaded at start, else the
+// default location. A missing file is created from the defaults.
+func configFileForEdit() (path string, base config.Config, err error) {
+	path = cfgPath
+	if path == "" {
+		if path, err = config.DefaultPath(); err != nil {
+			return "", config.Config{}, err
+		}
+	}
+	if _, statErr := os.Stat(path); os.IsNotExist(statErr) {
+		return path, config.Default(), nil
+	}
+	base, err = config.Load(path)
+	return path, base, err
+}
+
+func newBotFilterAddCmd() *cobra.Command {
+	var url, category, format string
+	var disabled, force bool
+	c := &cobra.Command{
+		Use:   "add NAME --url URL --category CAT --format FMT",
+		Short: "Add a block list to the configuration (it is not downloaded: run `bot filter refresh`)",
+		Long: "Writes a [[bot.filter.list]] entry. The file is rewritten with the comments owfscan writes;\n" +
+			"comments you wrote by hand are kept only in the backup NAME.bak next to it. Refused for a\n" +
+			"name already in use, unless --force replaces that entry.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			path, base, err := configFileForEdit()
+			if err != nil {
+				return err
+			}
+			l := config.FilterList{Name: args[0], URL: url, Category: category, Format: format, Enabled: !disabled}
+			next, err := base.AddFilterList(l, force)
+			if err != nil {
+				return err
+			}
+			if err := config.SaveFile(path, next); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "added %s to %s (previous file kept as %s.bak)\n", l.Name, path, path)
+			fmt.Fprintln(cmd.OutOrStdout(), "next: owfscan bot filter refresh   (downloads the enabled lists)")
+			return nil
+		},
+	}
+	c.Flags().StringVar(&url, "url", "", "https address of the list (required)")
+	c.Flags().StringVar(&category, "category", "", "adult gambling malware phishing ads tracking other (required)")
+	c.Flags().StringVar(&format, "format", "", "hosts | domains | adblock (required)")
+	c.Flags().BoolVar(&disabled, "disabled", false, "add it switched off")
+	c.Flags().BoolVar(&force, "force", false, "replace an existing list of the same name")
+	_ = c.MarkFlagRequired("url")
+	_ = c.MarkFlagRequired("category")
+	_ = c.MarkFlagRequired("format")
+	return c
+}
+
+func newBotFilterRemoveCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "remove NAME",
+		Short: "Remove a block list from the configuration (its downloaded copy is kept)",
+		Long: "Removes the [[bot.filter.list]] entry. The downloaded files (NAME.list and NAME.json in\n" +
+			"bot.filter.dir) are not deleted; remove them by hand if you want. The previous file is kept\n" +
+			"as NAME.bak next to it.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			path, base, err := configFileForEdit()
+			if err != nil {
+				return err
+			}
+			next, err := base.RemoveFilterList(args[0])
+			if err != nil {
+				return err
+			}
+			if err := config.SaveFile(path, next); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "removed %s from %s (previous file kept as %s.bak)\n", args[0], path, path)
+			return nil
+		},
+	}
 }

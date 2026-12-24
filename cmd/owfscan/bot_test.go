@@ -127,3 +127,24 @@ func TestBotRunWithNoFilterRecordsFailureAndStops(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 }
+
+func TestBotRediscoverNeedsAFile(t *testing.T) {
+	old := cfg
+	defer func() { cfg = old }()
+	cfg = config.Default()
+	db := filepath.Join(t.TempDir(), "bot.db")
+	if _, err := run(t, "", "bot", "rediscover", "--db", db); err == nil {
+		t.Error("rediscover on a missing file succeeded")
+	}
+	list := filepath.Join(t.TempDir(), "seed.txt")
+	if err := os.WriteFile(list, []byte("a.example\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(t, "", "bot", "seed", list, "--db", db); err != nil {
+		t.Fatal(err)
+	}
+	out, err := run(t, "", "bot", "rediscover", "--db", db, "--discover-all")
+	if err != nil || !strings.Contains(out, "0 results read: 0 new domains") {
+		t.Errorf("%v %q", err, out)
+	}
+}

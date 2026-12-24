@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -285,5 +286,140 @@ func TestOpenUpgradesAnOlderFile(t *testing.T) {
 	}
 	if err := s.Complete(ctx, "a.com", "w", Result{Hash: "h"}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRequeueOnlyFailedAndNotLeased(t *testing.T) {
+	ctx := context.Background()
+	c := &clock{time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+	s := open(t, filepath.Join(t.TempDir(), "bot.db"), c)
+	if _, err := s.Add(ctx, []Seed{{Host: "a.com"}, {Host: "b.com"}, {Host: "c.com"}}); err != nil {
+		t.Fatal(err)
+	}
+	// a.com stays leased, b.com fails, c.com is done.
+	if d, _ := claim(s, "w1"); d != "a.com" {
+		t.Fatalf("claimed %q", d)
+	}
+	if d, _ := claim(s, "w2"); d != "b.com" {
+		t.Fatalf("claimed %q", d)
+	}
+	if err := s.Fail(ctx, "b.com", "w2", "timeout", 0, time.Hour, FailPolicy{}); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := claim(s, "w3"); d != "c.com" {
+		t.Fatalf("claimed %q", d)
+	}
+	gz, _ := gzipJSON(map[string]int{})
+	if err := s.Complete(ctx, "c.com", "w3", Result{Status: 200, JSON: gz, Hash: "h"}); err != nil {
+		t.Fatal(err)
+	}
+
+	rep, err := s.Requeue(ctx, []string{"a.com", "b.com", "c.com", "nope.org"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Changed) != 1 || rep.Changed[0] != "b.com" || len(rep.Skipped) != 3 {
+		t.Fatalf("changed %v skipped %v", rep.Changed, rep.Skipped)
+	}
+	if n, _ := s.Counts(ctx); n[StateLeased] != 1 || n[StateDone] != 1 || n[StatePending] != 1 {
+		t.Fatalf("counts after requeue %v", n)
+	}
+	// The leased domain is still owned by its worker: its result is accepted.
+	if err := s.Complete(ctx, "a.com", "w1", Result{Status: 200, JSON: gz, Hash: "x"}); err != nil {
+		t.Fatalf("leased domain was disturbed: %v", err)
+	}
+}
+
+func TestRequeueAll(t *testing.T) {
+	ctx := context.Background()
+	c := &clock{time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+	s := open(t, filepath.Join(t.TempDir(), "bot.db"), c)
+	_, _ = s.Add(ctx, []Seed{{Host: "a.com"}, {Host: "b.com"}})
+	for _, w := range []string{"w1", "w2"} {
+		d, _ := claim(s, w)
+		_ = s.Fail(ctx, d, w, "timeout", 0, time.Hour, FailPolicy{})
+	}
+	rep, err := s.Requeue(ctx, nil, true)
+	if err != nil || len(rep.Changed) != 1 {
+		t.Fatalf("requeue all: %+v %v", rep, err)
+	}
+	if n, _ := s.Counts(ctx); n[StatePending] != 2 || n[StateFailed] != 0 {
+		t.Fatalf("counts %v", n)
+	}
+}
+
+func TestUnblockOnlyDNSBlocks(t *testing.T) {
+	ctx := context.Background()
+	c := &clock{time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+	s := open(t, filepath.Join(t.TempDir(), "bot.db"), c)
+	_, _ = s.Add(ctx, []Seed{{Host: "dead.com"}, {Host: "optout.com"}, {Host: "filtered.com"}})
+	_ = s.Block(ctx, "filtered.com", "adult", "lists")
+	_ = s.Exclude(ctx, "optout.com", "asked")
+	// dead.com: one DNS failure is enough to block it under this policy.
+	d, _ := claim(s, "w1")
+	if err := s.Fail(ctx, d, "w1", "dns", 0, time.Hour, FailPolicy{BlockAfterDNS: 1}); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := s.Unblock(ctx, []string{"dead.com", "optout.com", "filtered.com", "nope.org"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Changed) != 1 || rep.Changed[0] != "dead.com" || len(rep.Skipped) != 3 {
+		t.Fatalf("changed %v skipped %v", rep.Changed, rep.Skipped)
+	}
+	st, _ := s.Status(ctx)
+	if st.BlockedBy[OptOutList] != 1 || st.BlockedBy["lists"] != 1 || st.BlockedBy[DNSList] != 0 {
+		t.Fatalf("blocked by %v", st.BlockedBy)
+	}
+	// The counter is reset: the domain is due again and its next failure starts from zero.
+	if got, _ := claim(s, "w2"); got != "dead.com" {
+		t.Fatalf("unblocked domain not claimable: %q", got)
+	}
+}
+
+func TestMaintenanceRefusedWhileRunning(t *testing.T) {
+	ctx := context.Background()
+	c := &clock{time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+	s := open(t, filepath.Join(t.TempDir(), "bot.db"), c)
+	_, _ = s.Add(ctx, []Seed{{Host: "a.com"}})
+	_ = s.Fail(ctx, "a.com", "", "timeout", 0, time.Hour, FailPolicy{}) // not leased: no-op on the row
+	if ok, err := s.AcquireRun(ctx, "run-1", time.Minute); err != nil || !ok {
+		t.Fatalf("acquire: %v %v", ok, err)
+	}
+	if _, err := s.Requeue(ctx, []string{"a.com"}, false); !errors.Is(err, ErrRunActive) {
+		t.Fatalf("requeue during a run: %v", err)
+	}
+	if _, err := s.Unblock(ctx, []string{"a.com"}); !errors.Is(err, ErrRunActive) {
+		t.Fatalf("unblock during a run: %v", err)
+	}
+}
+
+func TestEachDoneYieldsOnlyScannedResults(t *testing.T) {
+	ctx := context.Background()
+	c := &clock{time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+	s := open(t, filepath.Join(t.TempDir(), "bot.db"), c)
+	_, _ = s.Add(ctx, []Seed{{Host: "a.com"}, {Host: "b.com"}})
+	d, _ := claim(s, "w1")
+	gz, _ := gzipJSON(map[string]string{"site": d})
+	if err := s.Complete(ctx, d, "w1", Result{Status: 200, JSON: gz, Hash: "h"}); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	err := s.EachDone(ctx, func(domain string, status int, b []byte) error {
+		if status != 200 || !strings.Contains(string(b), `"site"`) {
+			t.Errorf("%s: status %d, body %q", domain, status, b)
+		}
+		got = append(got, domain)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != d {
+		t.Fatalf("scanned domains %v, want only %s", got, d)
+	}
+	m, err := s.Meta(ctx)
+	if err != nil || len(m) != 0 {
+		t.Fatalf("meta %v %v", m, err)
 	}
 }

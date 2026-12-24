@@ -113,6 +113,7 @@ type pageRow struct {
 }
 
 type view struct {
+	Nav                                    []NavLink
 	Title, Domain, URL, ScannedAt, Scanner string
 	Status                                 int
 	StatusClass                            string
@@ -258,6 +259,7 @@ func build(r *scan.Result, opt Options) view {
 	if v.Domain == "" {
 		v.Domain = r.Target.Host
 	}
+	v.Nav = opt.Nav
 	v.Title = opt.Title
 	if v.Title == "" {
 		v.Title = v.Domain

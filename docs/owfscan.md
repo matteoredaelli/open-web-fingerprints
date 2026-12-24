@@ -42,6 +42,7 @@ so). Add `--json` to any command for machine-readable output.
 | `owfscan batch export --db FILE --format csv\|jsonl\|sarif` | the same for a whole batch | none |
 | `owfscan mcp --registry FILE` | a Model Context Protocol server with one tool, `scan_site` | what `scan` makes, for each call |
 | `owfscan extract --url <page-url> <file\|->` | the same extraction as `links` and `social` on saved HTML | none |
+| `owfscan site build --bot bot.db -o public` | a static web site from the results of a crawl or a batch (see [Building a site](#building-a-site-owfscan-site-build)) | none |
 | `owfscan bot seed\|run\|status\|exclude\|filter` | the crawler: many sites over time, with block lists, robots.txt and a polite rate; see [bot.md](bot.md) | home pages of the domains it claims |
 
 ### Flags of the commands that fetch (and `scan`)
@@ -1147,9 +1148,52 @@ owfscan stats --db batch.db --html stats.html
 
 ## Statistics page
 
+`owfscan stats --bot bot.db` reads a crawl (`owfscan bot run`) instead of a batch; `--db` and `--bot`
+cannot be given together. The counts: `listed` is every domain of the crawl, including the blocked
+ones; `scanned` is the domains with a result; `failed` the last attempt failed; `pending` the ones
+waiting (a leased domain counts as pending). Blocked domains are in `listed` only, so they are no
+denominator. A crawl keeps only the last result of each domain, so the figures are of that last scan.
+
 `owfscan stats --db batch.db --html stats.html` also writes a static summary page of the aggregates
 (`internal/scan/statspage`): categories, technologies, domain signals apart, pairs, headers, certificates, notes of
 reading. No script, nothing loaded, values escaped, same input gives the same bytes. `make stats-page` does it.
+
+## Building a site (`owfscan site build`)
+
+```sh
+owfscan site build --bot bot.db -o public              # aggregates and lists of domains
+owfscan site build --bot bot.db -o public --sites      # also one report page per site
+```
+
+It reads the stored results once (no request is sent) and writes plain HTML into `--out`
+(`internal/scan/sitegen`): no script, nothing loaded from the network, values escaped, and the same
+input gives the same bytes. Open `public/index.html`, or serve the directory with any static server.
+
+| Path | Content |
+|---|---|
+| `index.html` | numbers, the most used technologies, links to every section |
+| `stats.html` | the page of `owfscan stats --html` |
+| `technologies/` | ranked list; `az/<letter>/` the same by first letter; `<slug>/` one page per technology: categories, versions seen, the sites that use it |
+| `categories/` | all categories; `<category>/` its technologies |
+| `sites/` | the sites by first letter of the domain (`a/` ... `z/`, `0-9/`, `other/`), with status, language and main technologies |
+| `tld/` | the sites by top-level domain (last label), one list each |
+| `sites/<letter>/<domain>.html` | the report of one site (only with `--sites`) |
+| `method.html` | how the data was collected, its limits, the registry notice, the counts |
+
+Lists longer than `--page-size` (200) continue on `page-2.html`, `page-3.html`... of the same
+directory. A technology gets a page when `--min-sites` sites (default 3) show it; the others are
+counted on the method page. Generic signals are left out, as in the statistics. `--exclude` and
+`--lifecycle` act on the statistics page as they do in `owfscan stats`.
+
+`--out` must be empty, missing, or made by an earlier build (it holds a `.owf-site` file): its
+generated files are then replaced, so a page of a site that left the crawl does not stay. Any other
+directory is refused.
+
+Without `--sites` the lists name the domains and the technologies found, but no page shows a single
+site. With `--sites` every site gets its report: what the site published about itself, collected
+without being asked. `docs/site-plan.md` keeps that unpublished until the legal review. The notice of
+the registry export ("internal use only" for an unreviewed one) is on every page: do not publish a site
+built from an unreviewed export.
 
 ### Families
 

@@ -106,9 +106,11 @@ td{padding:7px 10px 7px 0;border-top:1px solid var(--line);vertical-align:top;wo
 footer{margin:56px 0 40px;color:var(--mute);font-size:13px;border-top:1px solid var(--line);padding-top:18px}
 @media (max-width:760px){.tech-top,.cov{grid-template-columns:1fr}.bars div{grid-template-columns:1fr 1fr 34px}}
 @media print{body{background:#fff;color:#000}.hero{background:#1e1b4b!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.card,.tech,.stat{box-shadow:none}details>*{display:block}details .ev{display:grid}section{break-inside:avoid-page}}
+.topnav{background:#14123a;padding:9px 0;font-size:13px}.topnav .wrap{display:flex;flex-wrap:wrap;gap:6px 16px}.topnav a{color:#fff;opacity:.85}.topnav a:hover{opacity:1}
 </style>
 </head>
 <body>
+{{with .Nav}}<nav class="topnav"><div class="wrap">{{range .}}<a href="{{.Href}}">{{.Label}}</a>{{end}}</div></nav>{{end}}
 <header class="hero"><div class="wrap">
   <div class="eyebrow">Statistics of a batch</div>
   <h1>{{.Title}}</h1>

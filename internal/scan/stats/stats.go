@@ -59,8 +59,13 @@ type acc struct {
 	family   string
 }
 
-// Compute reads the batch and returns the statistics.
+// Compute reads a batch and returns the statistics.
 func Compute(ctx context.Context, st *batch.Store, opt Options) (*scan.Stats, error) {
+	return ComputeFrom(ctx, FromBatch(st), opt)
+}
+
+// ComputeFrom reads any Source (a batch or a crawl) and returns the statistics.
+func ComputeFrom(ctx context.Context, st Source, opt Options) (*scan.Stats, error) {
 	if opt.MinSites <= 0 {
 		opt.MinSites = 3
 	}
@@ -75,7 +80,7 @@ func Compute(ctx context.Context, st *batch.Store, opt Options) (*scan.Stats, er
 	for _, e := range opt.Exclude {
 		excl[strings.ToLower(strings.TrimSpace(e))] = true
 	}
-	counts, err := st.Counts(ctx)
+	counts, err := st.Totals(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +92,7 @@ func Compute(ctx context.Context, st *batch.Store, opt Options) (*scan.Stats, er
 		out.Filters.ExcludedTech = append(out.Filters.ExcludedTech, e)
 	}
 	sort.Strings(out.Filters.ExcludedTech)
-	out.Sites = scan.StatsSites{Listed: counts.Total, Scanned: counts.Done, Failed: counts.Failed, Pending: counts.Pending}
+	out.Sites = scan.StatsSites{Listed: counts.Listed, Scanned: counts.Scanned, Failed: counts.Failed, Pending: counts.Pending}
 
 	techs := map[string]*acc{}
 	cats := map[string]int{}
@@ -263,7 +268,7 @@ func Compute(ctx context.Context, st *batch.Store, opt Options) (*scan.Stats, er
 	}
 	// Status and failures are shares of the sites scanned and listed, not of those reached.
 	for _, c := range list(httpS, 1) {
-		out.Sites.Status = append(out.Sites.Status, scan.StatCount{Name: c.Name, Sites: c.Sites, Share: ratio(c.Sites, counts.Done)})
+		out.Sites.Status = append(out.Sites.Status, scan.StatCount{Name: c.Name, Sites: c.Sites, Share: ratio(c.Sites, counts.Scanned)})
 	}
 	for k, n := range counts.ByError {
 		out.Sites.Errors = append(out.Sites.Errors, scan.StatCount{Name: k, Sites: n, Share: ratio(n, counts.Failed)})
@@ -394,7 +399,7 @@ func Compute(ctx context.Context, st *batch.Store, opt Options) (*scan.Stats, er
 	}
 	out.Notes = []string{
 		"Every figure is 'detected on the home page' of a site that answered 2xx, not 'used by the site'.",
-		fmt.Sprintf("Shares of technologies, categories, headers, certificates and profiles are of the %d sites reached (of %d listed).", reached, counts.Total),
+		fmt.Sprintf("Shares of technologies, categories, headers, certificates and profiles are of the %d sites reached (of %d listed).", reached, counts.Listed),
 		"Most rules of the registry have no tests (health unknown); a false positive counts as a detection.",
 		"Domain signals (DNS records only) describe the domain, not the web stack, and are listed apart.",
 		fmt.Sprintf("Anything seen on fewer than %d sites is counted in other.technologies_hidden, not named.", opt.MinSites),

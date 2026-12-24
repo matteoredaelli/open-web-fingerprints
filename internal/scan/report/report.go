@@ -26,7 +26,13 @@ import (
 type Options struct {
 	// Title replaces the domain as the title of the page.
 	Title string
+	// Nav is a bar of relative links shown above the page (a site built from many reports);
+	// empty for a standalone report.
+	Nav []NavLink
 }
+
+// NavLink is one link of the navigation bar.
+type NavLink struct{ Label, Href string }
 
 //go:embed report.html.tmpl
 var source string

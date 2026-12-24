@@ -22,7 +22,7 @@ import (
 )
 
 func newStatsCmd() *cobra.Command {
-	var db, out, exclude, htmlOut, title, lifecycleFile string
+	var db, botDB, out, exclude, htmlOut, title, lifecycleFile string
 	var includeGeneric bool
 	var minConf float64
 	var minSites, top int
@@ -38,17 +38,31 @@ func newStatsCmd() *cobra.Command {
 			"No address, handle or contact of a site is in the output, which follows the stats schema.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if _, err := os.Stat(db); err != nil {
-				return err
+			if botDB != "" && cmd.Flags().Changed("db") {
+				return fmt.Errorf("give --db (a batch) or --bot (a crawl), not both")
 			}
 			if minConf < 0 || minConf > 1 || minSites < 1 || top < 1 {
 				return fmt.Errorf("--min-confidence is 0 to 1, --min-sites and --top at least 1")
 			}
-			st, err := batch.Open(cmd.Context(), db)
-			if err != nil {
-				return err
+			var src stats.Source
+			if botDB != "" {
+				bs, err := openBot(cmd, botDB, true)
+				if err != nil {
+					return err
+				}
+				defer func() { _ = bs.Close() }()
+				src = stats.FromBot(bs)
+			} else {
+				if _, err := os.Stat(db); err != nil {
+					return err
+				}
+				bt, err := batch.Open(cmd.Context(), db)
+				if err != nil {
+					return err
+				}
+				defer func() { _ = bt.Close() }()
+				src = stats.FromBatch(bt)
 			}
-			defer func() { _ = st.Close() }()
 			var ex []string
 			for _, e := range strings.Split(exclude, ",") {
 				if e = strings.TrimSpace(e); e != "" {
@@ -57,11 +71,12 @@ func newStatsCmd() *cobra.Command {
 			}
 			var doc *lifecycle.Document
 			if lifecycleFile != "" {
+				var err error
 				if doc, err = readLifecycle(lifecycleFile); err != nil {
 					return err
 				}
 			}
-			s, err := stats.Compute(cmd.Context(), st, stats.Options{MinConfidence: minConf, MinSites: minSites, Exclude: ex, IncludeGeneric: includeGeneric, Top: top, Lifecycle: doc})
+			s, err := stats.ComputeFrom(cmd.Context(), src, stats.Options{MinConfidence: minConf, MinSites: minSites, Exclude: ex, IncludeGeneric: includeGeneric, Top: top, Lifecycle: doc})
 			if err != nil {
 				return err
 			}
@@ -96,7 +111,8 @@ func newStatsCmd() *cobra.Command {
 			return nil
 		},
 	}
-	c.Flags().StringVar(&db, "db", "batch.db", "SQLite file of the batch")
+	c.Flags().StringVar(&db, "db", "batch.db", "SQLite file of the batch (`owfscan batch run`)")
+	c.Flags().StringVar(&botDB, "bot", "", "SQLite file of a crawl (`owfscan bot run`, bot.db) instead of --db")
 	c.Flags().StringVarP(&out, "output", "o", "", "also write the statistics (JSON) to this file")
 	c.Flags().Float64Var(&minConf, "min-confidence", 0, "leave out technologies whose confidence is lower")
 	c.Flags().IntVar(&minSites, "min-sites", 3, "name a technology only when at least this many sites show it")

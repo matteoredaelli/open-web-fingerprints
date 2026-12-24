@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/fetch"
 )
 
 func TestPoliteWaitsDoNotCountTowardTheDomainLimit(t *testing.T) {
@@ -54,5 +56,14 @@ func TestBudgetCutsSlowNetworkAndKeepsItCut(t *testing.T) {
 	b := ctx.Value(budgetKey{}).(*budget)
 	if !b.exhausted() {
 		t.Fatal("the budget should stay spent")
+	}
+}
+
+func TestClientTimeoutDoesNotCountPoliteWaits(t *testing.T) {
+	s := newSite(t, "")
+	p := NewPool(PoolOptions{Base: &http.Transport{}, PerHostDelay: 150 * time.Millisecond})
+	f := fetch.New(fetch.Options{Transport: p.RoundTripper(), Timeout: 50 * time.Millisecond})
+	if _, err := f.Get(context.Background(), s.URL+"/a"); err != nil {
+		t.Fatalf("the client timeout counted the politeness waits: %v", err)
 	}
 }

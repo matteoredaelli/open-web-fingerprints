@@ -507,6 +507,7 @@ func (s *Store) RunLock(ctx context.Context) (owner string, until time.Time, err
 type Status struct {
 	ByState     map[string]int
 	BlockedBy   map[string]int // blocked domains per list ("opt-out" for exclusions)
+	FailedBy    map[string]int // domains in state failed, per error class
 	Due         int            // domains a Claim would take now
 	NextDue     time.Time      // earliest visit not yet due; zero if none
 	InBackoff   int            // hosts that asked us to slow down
@@ -516,7 +517,7 @@ type Status struct {
 
 // Status counts what the crawl holds.
 func (s *Store) Status(ctx context.Context) (Status, error) {
-	st := Status{BlockedBy: map[string]int{}}
+	st := Status{BlockedBy: map[string]int{}, FailedBy: map[string]int{}}
 	var err error
 	if st.ByState, err = s.Counts(ctx); err != nil {
 		return st, err
@@ -551,6 +552,22 @@ func (s *Store) Status(ctx context.Context) (Status, error) {
 		st.BlockedBy[l] = n
 	}
 	if err := rows.Err(); err != nil {
+		return st, err
+	}
+	frows, err := s.db.QueryContext(ctx, `SELECT last_error_class, COUNT(*) FROM domains WHERE state='failed' GROUP BY 1`)
+	if err != nil {
+		return st, err
+	}
+	defer func() { _ = frows.Close() }()
+	for frows.Next() {
+		var c string
+		var n int
+		if err := frows.Scan(&c, &n); err != nil {
+			return st, err
+		}
+		st.FailedBy[c] = n
+	}
+	if err := frows.Err(); err != nil {
 		return st, err
 	}
 	st.RunLockedBy, _, err = s.RunLock(ctx)
@@ -617,6 +634,86 @@ func (s *Store) ResultJSON(ctx context.Context, domain string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(zr, 256<<20))
 }
 
+// EachDone calls fn for every domain that was scanned, in domain order, with its result JSON
+// (decompressed). fn must not use the store: the store has one connection.
+func (s *Store) EachDone(ctx context.Context, fn func(domain string, status int, resultJSON []byte) error) error {
+	rows, err := s.db.QueryContext(ctx, `SELECT domain, last_status, result_json FROM domains WHERE state='done' AND result_json IS NOT NULL ORDER BY domain`)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var d string
+		var status int
+		var b []byte
+		if err := rows.Scan(&d, &status, &b); err != nil {
+			return err
+		}
+		j, err := gunzip(b)
+		if err != nil {
+			return fmt.Errorf("bot: %s: %w", d, err)
+		}
+		if err := fn(d, status, j); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
+// EachResult calls fn for every scanned domain with a result, in domain order, with its depth and
+// its result JSON (decompressed). fn must not use the store: the store has one connection.
+func (s *Store) EachResult(ctx context.Context, fn func(job Job, resultJSON []byte) error) error {
+	rows, err := s.db.QueryContext(ctx, `SELECT domain, depth, result_json FROM domains WHERE state='done' AND result_json IS NOT NULL ORDER BY domain`)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var j Job
+		var b []byte
+		if err := rows.Scan(&j.Domain, &j.Depth, &b); err != nil {
+			return err
+		}
+		raw, err := gunzip(b)
+		if err != nil {
+			return fmt.Errorf("bot: %s: %w", j.Domain, err)
+		}
+		if err := fn(j, raw); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
+// Meta returns the key/value pairs of the file's meta table (empty for a crawl that wrote none,
+// except the run lock, which is read by RunLock).
+func (s *Store) Meta(ctx context.Context) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT key, value FROM meta WHERE key<>'run_lock'`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]string{}
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		out[k] = v
+	}
+	return out, rows.Err()
+}
+
+// gunzip inflates a stored result; it refuses anything that is not gzip.
+func gunzip(b []byte) ([]byte, error) {
+	zr, err := gzip.NewReader(bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = zr.Close() }()
+	return io.ReadAll(io.LimitReader(zr, 256<<20))
+}
+
 // Exclusion is a domain left out on request.
 type Exclusion struct {
 	Domain string
@@ -663,4 +760,119 @@ func (s *Store) Unexclude(ctx context.Context, host string) (bool, error) {
 	}
 	n, _ := res.RowsAffected()
 	return n > 0, nil
+}
+
+// ErrRunActive is returned by the maintenance commands while a crawl holds the file's run lock:
+// they change domains a run may be working on, so they wait until it stops.
+var ErrRunActive = errors.New("a crawl is running on this file: stop it (Ctrl-C or the stop file) and try again")
+
+// Skip says why a named domain was left alone.
+type Skip struct {
+	Domain string
+	Reason string
+}
+
+// Report is what a maintenance command changed and what it left alone.
+type Report struct {
+	Changed []string
+	Skipped []Skip
+}
+
+func (s *Store) checkNoRun(ctx context.Context) error {
+	owner, _, err := s.RunLock(ctx)
+	if err != nil {
+		return err
+	}
+	if owner != "" {
+		return ErrRunActive
+	}
+	return nil
+}
+
+// Requeue puts failed domains back in the queue, due now. With all, every failed domain is
+// requeued; otherwise each named domain is. A domain that is not failed is skipped with its state
+// (a leased one is being scanned; a blocked one is never retried this way). The retry count of
+// the domain (fail_streak) is kept, so the backoff does not restart.
+func (s *Store) Requeue(ctx context.Context, hosts []string, all bool) (Report, error) {
+	var rep Report
+	if err := s.checkNoRun(ctx); err != nil {
+		return rep, err
+	}
+	ts := s.stamp()
+	if all {
+		res, err := s.db.ExecContext(ctx, `UPDATE domains SET state='pending', last_error_class='', next_visit_at=?, updated_at=? WHERE state='failed'`, ts, ts)
+		if err != nil {
+			return rep, err
+		}
+		n, _ := res.RowsAffected()
+		rep.Changed = append(rep.Changed, fmt.Sprintf("%d failed domains", n))
+		return rep, nil
+	}
+	for _, h := range hosts {
+		d, err := Registrable(h)
+		if err != nil {
+			rep.Skipped = append(rep.Skipped, Skip{h, err.Error()})
+			continue
+		}
+		var state string
+		err = s.db.QueryRowContext(ctx, `SELECT state FROM domains WHERE domain=?`, d).Scan(&state)
+		if errors.Is(err, sql.ErrNoRows) {
+			rep.Skipped = append(rep.Skipped, Skip{d, "not in the crawl"})
+			continue
+		}
+		if err != nil {
+			return rep, err
+		}
+		if state != StateFailed {
+			rep.Skipped = append(rep.Skipped, Skip{d, "state is " + state + ", only failed domains are requeued"})
+			continue
+		}
+		if _, err := s.db.ExecContext(ctx, `UPDATE domains SET state='pending', last_error_class='', next_visit_at=?, updated_at=? WHERE domain=? AND state='failed'`, ts, ts, d); err != nil {
+			return rep, err
+		}
+		rep.Changed = append(rep.Changed, d)
+	}
+	return rep, nil
+}
+
+// Unblock lifts a block made after repeated DNS failures (list "dns"): the counter is reset and
+// the domain is pending again. Other blocks are not lifted here: opt-outs need `exclude remove`,
+// and filter blocks change with the lists.
+func (s *Store) Unblock(ctx context.Context, hosts []string) (Report, error) {
+	var rep Report
+	if err := s.checkNoRun(ctx); err != nil {
+		return rep, err
+	}
+	ts := s.stamp()
+	for _, h := range hosts {
+		d, err := Registrable(h)
+		if err != nil {
+			rep.Skipped = append(rep.Skipped, Skip{h, err.Error()})
+			continue
+		}
+		var state, list string
+		err = s.db.QueryRowContext(ctx, `SELECT state, blocked_list FROM domains WHERE domain=?`, d).Scan(&state, &list)
+		if errors.Is(err, sql.ErrNoRows) {
+			rep.Skipped = append(rep.Skipped, Skip{d, "not in the crawl"})
+			continue
+		}
+		if err != nil {
+			return rep, err
+		}
+		switch {
+		case state != StateBlocked:
+			rep.Skipped = append(rep.Skipped, Skip{d, "state is " + state + ", not blocked"})
+		case list == OptOutList:
+			rep.Skipped = append(rep.Skipped, Skip{d, "left out on request: use `bot exclude remove`"})
+		case list != DNSList:
+			rep.Skipped = append(rep.Skipped, Skip{d, "blocked by list " + list + ": change the list, not the crawl"})
+		default:
+			if _, err := s.db.ExecContext(ctx, `UPDATE domains SET state='pending', blocked_list='', blocked_reason='', blocked_at='',
+ dns_failures=0, fail_streak=0, next_visit_at=?, updated_at=? WHERE domain=? AND state='blocked' AND blocked_list=?`, ts, ts, d, DNSList); err != nil {
+				return rep, err
+			}
+			rep.Changed = append(rep.Changed, d)
+		}
+	}
+	return rep, nil
 }

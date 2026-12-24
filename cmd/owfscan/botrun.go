@@ -139,7 +139,7 @@ func newBotRunCmd() *cobra.Command {
 			ro := bot.RunOptions{
 				Workers: eff.Bot.Workers, LeaseTTL: eff.Bot.LeaseTTL.D(), Timeout: 2 * eff.Fetch.Timeout.D(),
 				Budget: eff.Bot.Budget, Until: eff.Bot.Until.D(),
-				MaxNewPerSite: eff.Bot.MaxNewPerSite, MaxDepth: eff.Bot.MaxDepth,
+				MaxNewPerSite: eff.Bot.MaxNewPerSite, MaxDepth: eff.Bot.MaxDepth, DiscoverAll: eff.Bot.DiscoverAll,
 				Revisit: eff.Bot.Revisit.D(), RevisitMax: eff.Bot.RevisitMax.D(), DNSFailures: eff.Bot.DNSFailures, Filter: flt, Scan: scanFn,
 				ShouldStop: func() bool { _, err := os.Stat(stopFile); return err == nil },
 			}
@@ -164,6 +164,7 @@ func newBotRunCmd() *cobra.Command {
 	f.IntVar(&b.Depth, "depth", b.Depth, "0: home page only; 1: also a few linked pages (bot.depth)")
 	f.IntVar(&b.MaxNewPerSite, "max-new-per-site", b.MaxNewPerSite, "most new domains one site adds (bot.max_new_per_site)")
 	f.IntVar(&b.MaxDepth, "max-depth", b.MaxDepth, "most hops from a seed (bot.max_depth)")
+	f.BoolVar(&b.DiscoverAll, "discover-all", b.DiscoverAll, "add every external domain found, ignoring --max-new-per-site and --max-depth (bot.discover_all)")
 	f.DurationVar((*time.Duration)(&b.LeaseTTL), "lease-ttl", b.LeaseTTL.D(), "how long a worker keeps a domain (bot.lease_ttl)")
 	f.DurationVar((*time.Duration)(&b.Revisit), "revisit", b.Revisit.D(), "time before a domain is scanned again (bot.revisit)")
 	f.DurationVar((*time.Duration)(&b.RevisitMax), "revisit-max", b.RevisitMax.D(), "longest time before a domain that does not change is scanned again (bot.revisit_max)")
@@ -173,6 +174,29 @@ func newBotRunCmd() *cobra.Command {
 	f.StringVar(&stopFile, "stop-file", "", "the run stops when this file exists (default: <db>.stop)")
 	f.BoolVar(&quiet, "quiet", false, "do not print each domain")
 	return c
+}
+
+// causeLabel says in words why a domain was not scanned (the error class stored by the crawler).
+func causeLabel(class string) string {
+	switch class {
+	case "robots":
+		return "vietato da robots.txt"
+	case "robots_unavailable":
+		return "robots.txt non leggibile (5xx o 429)"
+	case "dns":
+		return "DNS: dominio non risolvibile"
+	case "timeout":
+		return "timeout di rete"
+	case "connection_refused":
+		return "connessione rifiutata"
+	case "tls_certificate":
+		return "invalid TLS certificate"
+	case "backoff":
+		return "host in attesa (429 o 5xx)"
+	case "other":
+		return "altro errore"
+	}
+	return class
 }
 
 func newBotStatusCmd() *cobra.Command {
@@ -201,8 +225,19 @@ func newBotStatusCmd() *cobra.Command {
 			for _, n := range s.ByState {
 				total += n
 			}
-			fmt.Fprintf(out, "%d domains: %d done, %d pending, %d failed, %d blocked, %d in flight\n", total,
-				s.ByState[bot.StateDone], s.ByState[bot.StatePending], s.ByState[bot.StateFailed], s.ByState[bot.StateBlocked], s.ByState[bot.StateLeased])
+			fmt.Fprintf(out, "%d domains: %d done, %d pending, %d blocked, %d in flight, %d not scanned\n", total,
+				s.ByState[bot.StateDone], s.ByState[bot.StatePending], s.ByState[bot.StateBlocked], s.ByState[bot.StateLeased], s.ByState[bot.StateFailed])
+			if len(s.FailedBy) > 0 {
+				fmt.Fprintln(out, "not scanned, by cause:")
+				causes := make([]string, 0, len(s.FailedBy))
+				for k := range s.FailedBy {
+					causes = append(causes, k)
+				}
+				sort.Strings(causes)
+				for _, k := range causes {
+					fmt.Fprintf(out, "  %-40s %d\n", causeLabel(k), s.FailedBy[k])
+				}
+			}
 			fmt.Fprintf(out, "due now: %d", s.Due)
 			if !s.NextDue.IsZero() {
 				fmt.Fprintf(out, "; next visit: %s", s.NextDue.Format(time.RFC3339))
@@ -291,6 +326,58 @@ func newBotSeedCmd() *cobra.Command {
 	return c
 }
 
+func newBotRediscoverCmd() *cobra.Command {
+	var filterDir string
+	b := cfg.Bot
+	c := &cobra.Command{
+		Use:   "rediscover",
+		Short: "Add to the frontier the external domains of the results already stored that are not in it yet",
+		Long: "rediscover reads the stored result of every scanned domain again and adds the external domains\n" +
+			"it links that the frontier does not have: those a run left out because of --max-new-per-site or\n" +
+			"--max-depth. It sends no request. The same bounds apply as in run (flags or [bot]); --discover-all\n" +
+			"lifts them. Domains already known are left as they are; domains on a block list are added as blocked.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			eff := cfg
+			eff.Bot = b
+			if err := eff.Validate(); err != nil {
+				return err
+			}
+			fdir := eff.Bot.Filter.Dir
+			if filterDir != "" {
+				fdir = filterDir
+			}
+			flt, _, err := loadFilter(fdir)
+			if err != nil {
+				return err
+			}
+			st, err := openBot(cmd, eff.Bot.DB, true)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = st.Close() }()
+			read, added, err := bot.Rediscover(cmd.Context(), st, bot.DiscoverOptions{
+				MaxNewPerSite: eff.Bot.MaxNewPerSite, MaxDepth: eff.Bot.MaxDepth, All: eff.Bot.DiscoverAll, Filter: flt,
+			})
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "%d results read: %d new domains in the frontier\n", read, added)
+			if flt == nil {
+				fmt.Fprintln(cmd.ErrOrStderr(), "warning: no block list is enabled; run filters them when it claims them")
+			}
+			return nil
+		},
+	}
+	f := c.Flags()
+	f.StringVar(&b.DB, "db", b.DB, "SQLite file of the crawl (bot.db)")
+	f.IntVar(&b.MaxNewPerSite, "max-new-per-site", b.MaxNewPerSite, "most new domains one site adds (bot.max_new_per_site)")
+	f.IntVar(&b.MaxDepth, "max-depth", b.MaxDepth, "most hops from a seed (bot.max_depth)")
+	f.BoolVar(&b.DiscoverAll, "discover-all", b.DiscoverAll, "add every external domain, ignoring --max-new-per-site and --max-depth (bot.discover_all)")
+	f.StringVar(&filterDir, "filter-dir", "", "directory of the downloaded block lists (bot.filter.dir)")
+	return c
+}
+
 func newBotExcludeCmd() *cobra.Command {
 	var db, note string
 	b := cfg.Bot
@@ -356,5 +443,72 @@ func newBotExcludeCmd() *cobra.Command {
 		},
 	}
 	c.AddCommand(add, list, remove)
+	return c
+}
+
+func printReport(cmd *cobra.Command, verb string, rep bot.Report) {
+	for _, d := range rep.Changed {
+		fmt.Fprintf(cmd.OutOrStdout(), "%s %s\n", verb, d)
+	}
+	for _, s := range rep.Skipped {
+		fmt.Fprintf(cmd.OutOrStdout(), "skipped %s: %s\n", s.Domain, s.Reason)
+	}
+}
+
+func newBotRequeueCmd() *cobra.Command {
+	var db string
+	var failed bool
+	b := cfg.Bot
+	c := &cobra.Command{
+		Use:   "requeue [DOMAIN...]",
+		Short: "Put failed domains back in the queue, due now (their retry count is kept)",
+		Long: "Only failed domains are requeued: a leased one is being scanned, a blocked one is not retried\n" +
+			"this way. --failed requeues every failed domain. Refused while a crawl runs on the file.",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if failed == (len(args) > 0) {
+				return fmt.Errorf("give domains to requeue, or --failed for all failed domains (not both)")
+			}
+			st, err := openBot(cmd, db, true)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = st.Close() }()
+			rep, err := st.Requeue(cmd.Context(), args, failed)
+			if err != nil {
+				return err
+			}
+			printReport(cmd, "requeued", rep)
+			return nil
+		},
+	}
+	c.Flags().StringVar(&db, "db", b.DB, "SQLite file of the crawl (bot.db)")
+	c.Flags().BoolVar(&failed, "failed", false, "requeue every failed domain")
+	return c
+}
+
+func newBotUnblockCmd() *cobra.Command {
+	var db string
+	b := cfg.Bot
+	c := &cobra.Command{
+		Use:   "unblock DOMAIN...",
+		Short: "Lift a block made after repeated DNS failures (list dns); the counter restarts",
+		Long: "Only blocks of list dns are lifted. Opt-outs are lifted with `bot exclude remove`; filter\n" +
+			"blocks change when the list does. Refused while a crawl runs on the file.",
+		Args: cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			st, err := openBot(cmd, db, true)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = st.Close() }()
+			rep, err := st.Unblock(cmd.Context(), args)
+			if err != nil {
+				return err
+			}
+			printReport(cmd, "unblocked", rep)
+			return nil
+		},
+	}
+	c.Flags().StringVar(&db, "db", b.DB, "SQLite file of the crawl (bot.db)")
 	return c
 }

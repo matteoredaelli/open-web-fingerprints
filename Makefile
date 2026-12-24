@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 BIN := bin/owf
 
-.PHONY: help build test lint fmt vet check hooks clean addlicense license-check validate-corpus registry stats stats-page tranco bot-run filters filters-check
+.PHONY: help build test lint fmt vet check hooks clean addlicense license-check validate-corpus registry stats stats-page tranco bot-run bot-rediscover filters filters-check
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-10s %s\n",$$1,$$2}'
@@ -69,7 +69,7 @@ validate-corpus: build ## Fetch Enthec, nuclei and OpenTechalyzer and run valida
 # Needs git and network. Example: make registry DB=owf.db EXPORT_FLAGS=--include-unreviewed
 DB ?= owf.db
 EXPORT_FILE ?= registry.json
-EXPORT_FLAGS ?=
+EXPORT_FLAGS ?= "--include-unreviewed"
 registry: build ## Create the registry if missing, refresh all sources (import) and export JSON
 	@test -f $(DB) || $(BIN) --db $(DB) init
 	$(BIN) --db $(DB) source refresh --all
@@ -95,12 +95,20 @@ BOT_SEED ?= $(TRANCO_DIR)/top$(TOP).txt
 BOT_TOP ?= 100
 BOT_BUDGET ?= 50
 BOT_DEPTH ?= 0
+# BOT_DISCOVER_ALL=1: every external domain found goes to the frontier (no max_new_per_site, no max_depth).
+BOT_DISCOVER_ALL ?=
 bot-run: build ## Crawl the top BOT_TOP of BOT_SEED into BOT_DIR (make filters first)
 	@test -f "$(BOT_SEED)" || { echo "seed list $(BOT_SEED) not found (run: make tranco TOP=$(TOP))"; exit 2; }
 	mkdir -p $(BOT_DIR)
 	head -$(BOT_TOP) $(BOT_SEED) > $(BOT_DIR)/seed.txt
 	bin/owfscan bot seed $(BOT_DIR)/seed.txt --db $(BOT_DIR)/bot.db
-	bin/owfscan bot run --db $(BOT_DIR)/bot.db --registry $(REGISTRY) --depth $(BOT_DEPTH) --budget $(BOT_BUDGET) --quiet
+	bin/owfscan bot run --db $(BOT_DIR)/bot.db --registry $(REGISTRY) --depth $(BOT_DEPTH) --budget $(BOT_BUDGET) $(if $(BOT_DISCOVER_ALL),--discover-all) --quiet
+	bin/owfscan bot status --db $(BOT_DIR)/bot.db
+
+# bot-rediscover: add to the frontier the external domains of the stored results that a run left out
+# (no request is sent). With BOT_DISCOVER_ALL=1 all of them; then `make bot-run` scans them.
+bot-rediscover: build ## Add the external domains of BOT_DIR's stored results to its frontier (BOT_DISCOVER_ALL=1: all)
+	bin/owfscan bot rediscover --db $(BOT_DIR)/bot.db $(if $(BOT_DISCOVER_ALL),--discover-all)
 	bin/owfscan bot status --db $(BOT_DIR)/bot.db
 
 # tranco: download the top TOP sites of a Tranco list, scan their home pages, write the statistics.

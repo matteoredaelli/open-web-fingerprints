@@ -1,0 +1,68 @@
+{{define "page"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>{{.Title}} - {{.SiteTitle}}</title>
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#16202e;--mute:#5b6678;--line:#e3e8f1;--accent:#4f46e5;--soon:#d97706}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1220;--card:#151c2e;--ink:#e8edf7;--mute:#9aa6bd;--line:#243049}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+.topnav{background:#14123a;padding:9px 0;font-size:13px}.topnav .wrap{display:flex;flex-wrap:wrap;gap:6px 16px}.topnav a{color:#fff;opacity:.85}.topnav a:hover{opacity:1}
+.hero{background:linear-gradient(135deg,#1e1b4b,#312e81 55%,#0e7490);color:#fff;padding:36px 0 40px}
+.eyebrow{letter-spacing:.14em;text-transform:uppercase;font-size:12px;opacity:.75;font-weight:600}
+.hero h1{margin:6px 0 4px;font-size:clamp(26px,4vw,40px);line-height:1.15;word-break:break-word}
+.hero p{margin:6px 0 0;max-width:78ch;opacity:.9}
+.facts{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0 0;padding:0;list-style:none}
+.facts li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.facts small{display:block;color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.08em}
+.banner{margin:22px 0 0;padding:12px 16px;border-radius:12px;background:rgba(217,119,6,.12);border:1px solid rgba(217,119,6,.45);font-size:14px}
+.banner b{color:var(--soon)}
+section{margin-top:30px}
+h2{font-size:19px;margin:0 0 8px}
+.note,.para{color:var(--mute);max-width:80ch}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+.chips a{display:inline-block;padding:4px 12px;border-radius:99px;background:var(--card);border:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top;word-break:break-word}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+.pager{display:flex;gap:16px;align-items:center;margin:20px 0}
+footer{margin:48px 0 40px;color:var(--mute);font-size:13px;border-top:1px solid var(--line);padding-top:16px}
+</style>
+</head>
+<body>
+<nav class="topnav"><div class="wrap">{{range .Nav}}<a href="{{.Href}}">{{.Text}}</a>{{end}}</div></nav>
+<header class="hero"><div class="wrap">
+  <div class="eyebrow">{{.Eyebrow}}</div>
+  <h1>{{.Title}}</h1>
+  {{with .Lead}}<p>{{.}}</p>{{end}}
+</div></header>
+<main class="wrap">
+{{with .Notice}}<div class="banner"><b>Notice.</b> {{.}}</div>{{end}}
+{{with .Facts}}<ul class="facts">{{range .}}<li><small>{{.Label}}</small>{{.Value}}</li>{{end}}</ul>{{end}}
+{{range .Paras}}<p class="para">{{.}}</p>{{end}}
+{{range .Sections}}<section>
+  <h2>{{.Title}}</h2>
+  {{with .Note}}<p class="note">{{.}}</p>{{end}}
+  {{with .Chips}}<ul class="chips">{{range .}}<li>{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</li>{{end}}</ul>{{end}}
+  {{if .Rows}}<table>
+    <thead><tr>{{range .Heads}}<th>{{.}}</th>{{end}}</tr></thead>
+    <tbody>{{range .Rows}}<tr>{{range .}}<td{{if .Num}} class="n"{{end}}>{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}</td>{{end}}</tr>
+    {{end}}</tbody>
+  </table>{{end}}
+</section>
+{{end}}
+{{with .Pager}}<div class="pager">{{if .Prev}}<a href="{{.Prev}}">&larr; Previous</a>{{end}}<span>Page {{.N}} of {{.Of}}</span>{{if .Next}}<a href="{{.Next}}">Next &rarr;</a>{{end}}</div>{{end}}
+<footer>{{.Foot}}</footer>
+</main>
+</body>
+</html>
+{{end}}

@@ -293,3 +293,68 @@ func TestHashIgnoresNoise(t *testing.T) {
 		t.Error("hash")
 	}
 }
+
+func TestDiscoverBoundsAndAll(t *testing.T) {
+	res := &scan.Result{Domains: []scan.Domain{
+		{Domain: "self.com", Internal: true, Links: 50},
+		{Domain: "few.org", Links: 1}, {Domain: "many.net", Links: 9}, {Domain: "some.io", Links: 3},
+	}}
+	got := func(s []Seed) []string {
+		var l []string
+		for _, sd := range s {
+			l = append(l, sd.Host)
+		}
+		return l
+	}
+	job := Job{Domain: "self.com", Depth: 2}
+	if l := got(Discover(job, res, DiscoverOptions{MaxNewPerSite: 2, MaxDepth: 3})); strings.Join(l, ",") != "many.net,some.io" {
+		t.Errorf("capped: %v", l)
+	}
+	if l := Discover(job, res, DiscoverOptions{MaxNewPerSite: 2, MaxDepth: 2}); l != nil {
+		t.Errorf("at max depth: %v", got(l))
+	}
+	all := Discover(job, res, DiscoverOptions{MaxNewPerSite: 0, MaxDepth: 0, All: true})
+	if l := got(all); strings.Join(l, ",") != "many.net,some.io,few.org" {
+		t.Errorf("all: %v", l)
+	}
+	if all[0].Depth != 3 || all[0].DiscoveredFrom != "self.com" || all[0].Source != "discovered" {
+		t.Errorf("seed %+v", all[0])
+	}
+}
+
+func TestRediscoverAddsWhatARunLeftOut(t *testing.T) {
+	ctx := context.Background()
+	s := openReal(t)
+	w := &fakeWeb{links: map[string][]string{
+		"a.com": {"b.com", "c.org", "d.net"},
+		"b.com": {"e.io"},
+	}}
+	_, _ = s.Add(ctx, []Seed{{Host: "a.com"}})
+	o := runOpts(w)
+	o.MaxNewPerSite, o.MaxDepth = 1, 1 // a.com adds b.com only; b.com adds nothing
+	if _, err := Run(ctx, s, o); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := s.Counts(ctx); n[StateDone] != 2 || n[StatePending] != 0 {
+		t.Fatalf("counts %v", n)
+	}
+	// Same bounds: nothing more.
+	if read, added, err := Rediscover(ctx, s, DiscoverOptions{MaxNewPerSite: 1, MaxDepth: 1}); err != nil || read != 2 || added != 0 {
+		t.Fatalf("same bounds: %d %d %v", read, added, err)
+	}
+	f, _ := blocklist.New([]string{"adult"})
+	_ = f.Add("l", "adult", blocklist.Rules{Block: []string{"d.net"}})
+	read, added, err := Rediscover(ctx, s, DiscoverOptions{All: true, Filter: f})
+	if err != nil || read != 2 || added != 3 { // c.org, d.net (blocked), e.io
+		t.Fatalf("all: %d %d %v", read, added, err)
+	}
+	n, _ := s.Counts(ctx)
+	if n[StatePending] != 2 || n[StateBlocked] != 1 {
+		t.Errorf("counts %v", n)
+	}
+	// Run again: the new domains are scanned, not the blocked one.
+	o.DiscoverAll = true
+	if sum, _ := Run(ctx, s, o); sum.Scanned != 2 {
+		t.Errorf("second run %+v", sum)
+	}
+}

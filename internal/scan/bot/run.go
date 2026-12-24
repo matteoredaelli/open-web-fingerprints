@@ -45,6 +45,8 @@ type RunOptions struct {
 	// MaxNewPerSite and MaxDepth bound discovery: a page adds at most MaxNewPerSite new
 	// domains, and a domain MaxDepth hops from a seed adds none.
 	MaxNewPerSite, MaxDepth int
+	// DiscoverAll lifts both bounds: every external domain of a result is added.
+	DiscoverAll bool
 	// Revisit is when a scanned domain comes back; RevisitMax is the longest, for a domain
 	// that does not change.
 	Revisit, RevisitMax time.Duration
@@ -321,10 +323,23 @@ func (r *runner) process(ctx context.Context, job Job) (string, error) {
 	return "done", err
 }
 
-// discover turns the external domains of a result into frontier entries, deepest cap first.
+// discover turns the external domains of a result into frontier entries.
 func (r *runner) discover(job Job, res *scan.Result) []Seed {
-	o := r.o
-	if job.Depth >= o.MaxDepth || o.MaxNewPerSite <= 0 {
+	return Discover(job, res, DiscoverOptions{MaxNewPerSite: r.o.MaxNewPerSite, MaxDepth: r.o.MaxDepth, All: r.o.DiscoverAll, Filter: r.o.Filter})
+}
+
+// DiscoverOptions bound discovery (see RunOptions).
+type DiscoverOptions struct {
+	MaxNewPerSite, MaxDepth int
+	All                     bool // no per-site cap, no depth limit
+	Filter                  *blocklist.Filter
+}
+
+// Discover turns the external domains of the result of job into frontier entries, the most
+// linked first: at most MaxNewPerSite, none when job is MaxDepth hops from a seed, unless All.
+// Domains on a block list come back already blocked.
+func Discover(job Job, res *scan.Result, o DiscoverOptions) []Seed {
+	if !o.All && (job.Depth >= o.MaxDepth || o.MaxNewPerSite <= 0) {
 		return nil
 	}
 	var ext []scan.Domain
@@ -341,7 +356,7 @@ func (r *runner) discover(job Job, res *scan.Result) []Seed {
 	})
 	var out []Seed
 	for _, dom := range ext {
-		if len(out) >= o.MaxNewPerSite {
+		if !o.All && len(out) >= o.MaxNewPerSite {
 			break
 		}
 		sd := Seed{Host: dom.Domain, Source: "discovered", DiscoveredFrom: job.Domain, Depth: job.Depth + 1}
@@ -353,6 +368,29 @@ func (r *runner) discover(job Job, res *scan.Result) []Seed {
 		out = append(out, sd)
 	}
 	return out
+}
+
+// Rediscover reads the stored result of every scanned domain again and adds the external domains
+// it links that are not in the frontier yet, bounded by o as a run would be. It is for domains a
+// run left out (a lower max_depth or max_new_per_site then, or results kept from before). Domains
+// already known are left as they are. It returns how many results were read and how many domains
+// were new.
+func Rediscover(ctx context.Context, st *Store, o DiscoverOptions) (read, added int, err error) {
+	var seeds []Seed
+	err = st.EachResult(ctx, func(job Job, resultJSON []byte) error {
+		var res scan.Result
+		if err := json.Unmarshal(resultJSON, &res); err != nil {
+			return fmt.Errorf("bot: result of %s: %w", job.Domain, err)
+		}
+		read++
+		seeds = append(seeds, Discover(job, &res, o)...)
+		return nil
+	})
+	if err != nil {
+		return read, 0, err
+	}
+	added, err = st.Add(ctx, seeds)
+	return read, added, err
 }
 
 // classify names a failure with a short stable word and says when to try again.

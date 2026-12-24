@@ -146,6 +146,8 @@ type Bot struct {
 	// MaxDepth is the most hops from a seed: a domain found at this depth is scanned
 	// but the domains it links are not added.
 	MaxDepth int `toml:"max_depth"`
+	// DiscoverAll adds every external domain a scan finds: no MaxNewPerSite, no MaxDepth.
+	DiscoverAll bool `toml:"discover_all"`
 	// LeaseTTL is how long a worker keeps a domain before another may take it.
 	LeaseTTL Duration `toml:"lease_ttl"`
 	// Revisit is the base time between two visits of a domain; RevisitMax is the longest,

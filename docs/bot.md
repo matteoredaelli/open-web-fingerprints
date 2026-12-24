@@ -53,11 +53,16 @@ may have to wait up to `lease_ttl` (10 minutes by default).
 | `bot status [--json]` | domains per state, due now, next visit, hosts in backoff, blocked per list, who is running |
 | `bot exclude add\|list\|remove` | leave a domain out on request (`--note` says why); no refresh of the lists lifts it |
 | `bot filter refresh\|list\|check` | download, show and test the block lists |
+| `bot filter add NAME --url … --category … --format …` | write a `[[bot.filter.list]]` entry (not downloaded: run `refresh`); `--disabled`, `--force` to replace |
+| `bot filter remove NAME` | remove the entry; its downloaded copy (`.list`, `.json`) is kept |
+| `bot requeue DOMAIN… \| --failed` | put failed domains back, due now; the retry count is kept. Only `failed` domains |
+| `bot rediscover [--discover-all]` | read the stored results again and add the external domains a run left out (`max_new_per_site`, `max_depth`); no request is sent |
+| `bot unblock DOMAIN…` | lift a block of list `dns` (counter reset). Opt-outs need `bot exclude remove`; filter blocks change with the list |
 
 `bot run` flags (each is also a key of `[bot]`; a flag wins over the file, the file over the
 default, and a flag is checked against the same ceilings as the file): `--db`, `--workers`,
 `--rate`, `--per-host-delay`, `--budget`, `--until`, `--depth`, `--max-new-per-site`,
-`--max-depth`, `--lease-ttl`, `--revisit`, `--revisit-max`, `--dns-failures`; and `--registry`,
+`--max-depth`, `--discover-all`, `--lease-ttl`, `--revisit`, `--revisit-max`, `--dns-failures`; and `--registry`,
 `--filter-dir`, `--no-filter`, `--stop-file`, `--quiet`, which are not settings of the file.
 
 ## The frontier
@@ -77,6 +82,14 @@ added: at most `max_new_per_site` per site, the most linked first, and none from
 `max_depth` hops from a seed (it is scanned, its links are not followed). This includes the
 domains of social networks, CDNs and other ones that every site links to; they are scanned like
 any other. Nothing but the first page of each is read, and the filter and `robots.txt` apply.
+`bot.discover_all = true` (or `--discover-all`) lifts both bounds: every external domain found is
+added, at any depth. The frontier then grows with each scan (a home page links tens of domains);
+`--budget` and `--until` still bound a run.
+
+Discovery happens once, when a domain is scanned. Domains left out by the bounds of that run are
+not added later by itself: `bot rediscover` reads the stored results again and adds them, with the
+bounds given to it (`--discover-all` for all). It sends no request. `make bot-rediscover
+BOT_DISCOVER_ALL=1`, then `make bot-run`.
 
 **One transaction per result.** Saving the result, adding the discovered domains and scheduling
 the next visit happen together. A worker that lost its lease writes nothing.
@@ -114,8 +127,8 @@ Because the hash includes the linked domains, a site that changes its links ofte
 **Failures.** The retry waits `retry`, doubled at each failure in a row, up to `revisit_max`:
 a DNS failure 7 days, `robots` (disallowed) as long as `revisit`, `robots_unavailable` and
 `backoff` one hour, other failures one day. After `bot.dns_failures` DNS failures in a row (3; 0 never) the domain is
-`blocked` for good with list `dns`; any other failure in between resets the count. There is no
-command yet to lift a `dns` block.
+`blocked` for good with list `dns`; any other failure in between resets the count. `bot unblock` lifts that
+block and resets the counter.
 
 The failure class stored is a short word (`dns`, `timeout`, `robots`, `connection_refused`,
 `tls_certificate`, `other`…); the error message is not kept, it can hold data.
@@ -206,9 +219,8 @@ active (or use `sqlite3 .backup`).
 ## Not done yet
 
 - Not run on real sites; no measurement of block rates, time per domain or detection quality.
-- No `bot filter add|remove` (edit the file), no command to lift a `dns` block or to re-queue
-  failed domains.
-- No export of results to the statistics (`owfscan stats` reads `batch.db`): the results are in
-  `bot.db` and need a reader. `make tranco` still uses `batch`.
+- `bot filter add|remove` rewrite the configuration file: the comments you wrote by hand are lost from
+  it (a copy of the previous file is kept as `owfscan.toml.bak`). The lists are not downloaded by `add`.
+- `make tranco` still uses `batch`; `owfscan stats --bot bot.db` reads a crawl, `make` does not call it yet.
 - Depth 1 only reads a few pages of the site; the browser, friends, related domains and probes are
   not used by the crawler.
