@@ -1206,6 +1206,19 @@ Open Graph, HTTP/3, Cart Functionality, ...) are page features or headers rather
 signals". A family's figure is the share of sites with at least one technology of it. It is a reading aid, not a
 taxonomy: a technology without categories (many WhatWeb rules) lands in Other.
 
+### Providers
+
+`site build` also writes `providers/index.html`: how many sites show a signal of each cloud or hosting platform
+(Amazon Web Services, Microsoft Azure, Google Cloud, Vercel, Netlify, and a few others; the list is in
+`internal/scan/providers`). A site counts once per platform. The list leaves out CDNs and reverse proxies that
+sit in front of any origin (Cloudflare's CDN, Fastly, Akamai), because they do not say where the application runs.
+
+A technology counts for its platform only through an observation that says something about the origin. These do not
+count: a DNS record (NS or CNAME), a Content-Security-Policy header (it names the hosts a page may load files from),
+a `Via` or `X-Cache` header (a cache in front of the origin), and a `Server` header of a CDN technology. A
+technology with no recorded evidence counts. On a batch of 617 sites (505 reached), 191 showed a platform signal
+(37.8%). Amazon Web Services went from 154 to 124 sites once the weak signals were left out.
+
 ## CPE names, SBOM and other formats
 
 Each technology of a result carries `cpe`: the registry's CPE 2.3 names (about 830 of 13,800 technologies

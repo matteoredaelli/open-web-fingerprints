@@ -218,3 +218,58 @@ func TestSafeNameIsNeverAPath(t *testing.T) {
 		}
 	}
 }
+
+func TestProvidersPageCountsSitesPerPlatform(t *testing.T) {
+	f := fake{res: map[string]scan.Result{
+		"alpha.example": result("alpha.example", tc("amazon-s3", "Amazon S3", "CDN"), tc("amazon-cloudfront", "Amazon CloudFront", "CDN")),
+		"beta.co.uk":    result("beta.co.uk", tc("amazon-web-services", "Amazon Web Services", "PaaS"), tc("cloudflare", "Cloudflare", "CDN")),
+		"zeta.example":  result("zeta.example", tc("vercel", "Vercel", "PaaS"), tc("nginx", "Nginx", "Web servers")),
+	}}
+	_, st := input()
+	dir := t.TempDir()
+	sum, err := Build(context.Background(), f, dir, Options{Stats: st, MinSites: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.Providers != 2 {
+		t.Fatalf("providers = %d, want 2 (Cloudflare and Nginx are not providers)", sum.Providers)
+	}
+	p := read(t, dir, "providers/index.html")
+	for _, want := range []string{"2 platforms seen on 3 sites", "Amazon CloudFront, Amazon S3, Amazon Web Services", "Vercel"} {
+		if !strings.Contains(p, want) {
+			t.Errorf("providers page lacks %q", want)
+		}
+	}
+	for _, d := range []string{"alpha.example", "beta.co.uk", "zeta.example"} {
+		if strings.Contains(p, d) {
+			t.Errorf("providers page names the site %s", d)
+		}
+	}
+	if !strings.Contains(read(t, dir, "index.html"), `href="providers/index.html"`) {
+		t.Errorf("the navigation has no link to the providers page")
+	}
+}
+
+func TestProvidersPageLeavesOutWeakSignals(t *testing.T) {
+	csp := tc("amazon-s3", "Amazon S3", "CDN")
+	csp.Evidence = []scan.Evidence{{Observation: "http_header", Target: "Content-Security-Policy"}}
+	origin := tc("amazon-web-services", "Amazon Web Services", "PaaS")
+	origin.Evidence = []scan.Evidence{{Observation: "http_header", Target: "x-amz-rid"}}
+	f := fake{res: map[string]scan.Result{
+		"alpha.example": result("alpha.example", csp),
+		"beta.co.uk":    result("beta.co.uk", origin),
+	}}
+	_, st := input()
+	dir := t.TempDir()
+	sum, err := Build(context.Background(), f, dir, Options{Stats: st, MinSites: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.Providers != 1 {
+		t.Fatalf("providers = %d, want 1: a CSP entry is not a signal of where the site runs", sum.Providers)
+	}
+	p := read(t, dir, "providers/index.html")
+	if !strings.Contains(p, "1 platforms seen on 1 sites") {
+		t.Errorf("the page counts the weak site:\n%s", p)
+	}
+}

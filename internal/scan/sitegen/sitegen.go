@@ -25,6 +25,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/providers"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/report"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/stats"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/scan/statspage"
@@ -57,6 +58,7 @@ type Summary struct {
 	SitePages    int // per-site reports
 	Technologies int // technology pages
 	Categories   int
+	Providers    int // platforms (see internal/scan/providers) seen on at least one site
 	TLDs         int
 	Unreadable   int // results that could not be read and are not in the site
 	NotListed    int // technologies seen on fewer than MinSites sites
@@ -108,7 +110,10 @@ type tech struct {
 	slug, dir, name, vendor string
 	cats                    []string
 	sites                   []int
-	versions                map[string]int
+	// signal are the sites where the technology is evidence for its provider (see
+	// providers.Counts): a subset of sites, used only by the providers page.
+	signal   []int
+	versions map[string]int
 }
 
 type builder struct {
@@ -175,7 +180,7 @@ func prepare(dir string) error {
 	if _, err := os.Stat(filepath.Join(dir, marker)); err != nil {
 		return fmt.Errorf("sitegen: %s is not empty and was not made by `owfscan site build` (no %s file): use an empty directory", dir, marker)
 	}
-	for _, name := range []string{"sites", "technologies", "categories", "tld", "index.html", "stats.html", "method.html"} {
+	for _, name := range []string{"sites", "technologies", "categories", "providers", "tld", "index.html", "stats.html", "method.html"} {
 		if err := os.RemoveAll(filepath.Join(dir, name)); err != nil {
 			return err
 		}
@@ -203,6 +208,7 @@ func (b *builder) collect(ctx context.Context, src stats.Source) error {
 			}
 		}
 		seenCat := map[string]bool{}
+		signalHere := map[int]bool{}
 		for _, t := range r.Technologies {
 			if t.Generic {
 				continue
@@ -218,6 +224,10 @@ func (b *builder) collect(ctx context.Context, src stats.Source) error {
 				b.techs = append(b.techs, &tech{slug: key, name: t.Name, vendor: t.Vendor, cats: dedupe(t.Categories), versions: map[string]int{}})
 			}
 			tc := b.techs[i]
+			if !signalHere[i] && providers.Counts(t.Categories, t.Evidence) {
+				signalHere[i] = true
+				tc.signal = append(tc.signal, len(b.sites))
+			}
 			if contains(s.techs, i) {
 				continue
 			}
@@ -357,6 +367,7 @@ func (b *builder) navLinks(base string) []cell {
 		{Text: "Sites", Href: base + "sites/index.html"},
 		{Text: "Technologies", Href: base + "technologies/index.html"},
 		{Text: "Categories", Href: base + "categories/index.html"},
+		{Text: "Providers", Href: base + "providers/index.html"},
 		{Text: "Domains (TLD)", Href: base + "tld/index.html"},
 		{Text: "Statistics", Href: base + "stats.html"},
 		{Text: "Method", Href: base + "method.html"},
@@ -432,7 +443,7 @@ func (b *builder) writeAll() error {
 		b.catDirs[c] = uniq(cu, safeName(c))
 	}
 
-	steps := []func(listed []*tech) error{b.writeTechnologies, b.writeCategories, b.writeSites, b.writeTLDs, b.writeStats, b.writeMethod, b.writeIndex}
+	steps := []func(listed []*tech) error{b.writeTechnologies, b.writeCategories, b.writeProviders, b.writeSites, b.writeTLDs, b.writeStats, b.writeMethod, b.writeIndex}
 	for _, f := range steps {
 		if err := f(listed); err != nil {
 			return err
@@ -614,6 +625,62 @@ func (b *builder) writeTech(t *tech) error {
 		}
 	}
 	return b.paged(t.dir, t.name, "Technology", "", t.sites, first)
+}
+
+// writeProviders writes the page that counts sites under the platform their technologies belong
+// to. A site counts once per platform. It is built from every technology seen, not only the ones
+// with a page, and it holds counts only: no site is named on it.
+func (b *builder) writeProviders(_ []*tech) error {
+	type row struct {
+		name  string
+		techs []string
+		sites map[int]bool
+	}
+	byName := map[string]*row{}
+	all := map[int]bool{}
+	for _, t := range b.techs {
+		name, ok := providers.Of(t.slug)
+		if !ok || len(t.signal) == 0 {
+			continue
+		}
+		r := byName[name]
+		if r == nil {
+			r = &row{name: name, sites: map[int]bool{}}
+			byName[name] = r
+		}
+		r.techs = append(r.techs, t.name)
+		for _, i := range t.signal {
+			r.sites[i] = true
+			all[i] = true
+		}
+	}
+	rows := make([]*row, 0, len(byName))
+	for _, r := range byName {
+		rows = append(rows, r)
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		if len(rows[i].sites) != len(rows[j].sites) {
+			return len(rows[i].sites) > len(rows[j].sites)
+		}
+		return rows[i].name < rows[j].name
+	})
+
+	p := b.newPage("providers/index.html", "Providers", "Directory")
+	p.Lead = fmt.Sprintf("%d platforms seen on %d sites (%s of the sites reached). A site counts once per platform. "+
+		"These are signals: a header, a cookie, a domain name or a file path. They do not say where the application runs, "+
+		"because a site can sit behind a proxy or be served from another platform. DNS records, Content-Security-Policy "+
+		"entries and cache or CDN headers do not count as a signal.", len(rows), len(all), share(len(all), b.reached))
+	sec := section{Title: "Platforms", Heads: []string{"Provider", "Technologies", "Sites", "Share"}}
+	for _, r := range rows {
+		sort.Strings(r.techs)
+		sec.Rows = append(sec.Rows, []cell{{Text: r.name}, {Text: strings.Join(dedupe(r.techs), ", ")}, num(len(r.sites)), {Text: share(len(r.sites), b.reached), Num: true}})
+	}
+	if len(rows) == 0 {
+		p.Lead = "No platform of the catalogue was seen on the sites of this build."
+	}
+	p.Sections = append(p.Sections, sec)
+	b.sum.Providers = len(rows)
+	return b.emit("providers/index.html", p)
 }
 
 func (b *builder) writeCategories(listed []*tech) error {

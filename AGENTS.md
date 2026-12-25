@@ -104,7 +104,8 @@ internal/scan/mcp           minimal MCP server (JSON-RPC over stdio); `owfscan m
 internal/scan/bot           crawler (`owfscan bot`): frontier in SQLite with leases, polite transport (rate, robots, backoff), run loop, revisit policy
 internal/scan/bot/blocklist block-list parsers (hosts, domains, adblock) and the reversed-label trie; pure
 internal/scan/asn           address -> AS number, organization, country from a database file the user gives (iptoasn TSV); none shipped
-internal/scan/sitegen       static site from a crawl or batch (`owfscan site build`): stats, technologies, categories, letters, TLDs; per-site reports only with `--sites`; refuses a directory it did not make
+internal/scan/sitegen       static site from a crawl or batch (`owfscan site build`): stats, technologies, categories, providers, letters, TLDs; per-site reports only with `--sites`; refuses a directory it did not make
+internal/scan/providers     cloud and hosting platform of a technology slug (fixed, hand-reviewed list; signals, not where a site runs); used by sitegen
 internal/scan/diff          two results -> changes
 internal/scan/cluster       batch sites linked by shared keys
 internal/scan/rulesuse      sites per rule over a batch
