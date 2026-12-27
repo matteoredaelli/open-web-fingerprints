@@ -28,7 +28,6 @@ owf.json
 /data/
 /bot.db-shm
 /bot.db-wal
-/public/
 /owf.db.bak-*
 /others-candidates.tsv
 /bare-bot*.tsv
