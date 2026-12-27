@@ -77,12 +77,12 @@ registry: build ## Create the registry if missing, refresh all sources (import) 
 
 # stats: aggregate a batch (owfscan batch run) into the JSON statistics (schema "stats").
 BATCH_DB ?= batch.db
+BOT_DB ?= bot.db
 STATS_FILE ?= stats.json
 STATS_HTML ?= stats.html
 STATS_FLAGS ?=
 stats: build ## Aggregate the batch DB into JSON statistics (BATCH_DB, STATS_FILE, STATS_FLAGS)
 	bin/owfscan stats --db $(BATCH_DB) -o $(STATS_FILE) $(STATS_FLAGS)
-
 # stats-page: static summary page (no script, escaped, deterministic).
 # Also writes $(STATS_FILE) (the page is made from the same aggregates).
 stats-page: build ## Write the static HTML summary page of the statistics (STATS_HTML)
@@ -90,18 +90,18 @@ stats-page: build ## Write the static HTML summary page of the statistics (STATS
 
 # bot-run: first real crawl on the top BOT_TOP of BOT_SEED into BOT_DIR (outside the repository).
 # Needs `make filters` first (no list is shipped, `bot run` refuses to start without one).
-BOT_DIR ?= $(HOME)/Downloads/github/bot-run
+BOT_DIR ?= .
 BOT_SEED ?= $(TRANCO_DIR)/top$(TOP).txt
 BOT_TOP ?= 100
-BOT_BUDGET ?= 50
-BOT_DEPTH ?= 0
+BOT_BUDGET ?= 50000
+BOT_DEPTH ?= 1
 # BOT_DISCOVER_ALL=1: every external domain found goes to the frontier (no max_new_per_site, no max_depth).
-BOT_DISCOVER_ALL ?=
+BOT_DISCOVER_ALL ?= 1
+bot-status: build ## Build bot site
+	bin/owfscan bot status
+bot-site: build ## Build bot site
+	bin/owfscan site build --bot $(BOT_DIR)/bot.db -o public --sites
 bot-run: build ## Crawl the top BOT_TOP of BOT_SEED into BOT_DIR (make filters first)
-	@test -f "$(BOT_SEED)" || { echo "seed list $(BOT_SEED) not found (run: make tranco TOP=$(TOP))"; exit 2; }
-	mkdir -p $(BOT_DIR)
-	head -$(BOT_TOP) $(BOT_SEED) > $(BOT_DIR)/seed.txt
-	bin/owfscan bot seed $(BOT_DIR)/seed.txt --db $(BOT_DIR)/bot.db
 	bin/owfscan bot run --db $(BOT_DIR)/bot.db --registry $(REGISTRY) --depth $(BOT_DEPTH) --budget $(BOT_BUDGET) $(if $(BOT_DISCOVER_ALL),--discover-all) --quiet
 	bin/owfscan bot status --db $(BOT_DIR)/bot.db
 
@@ -115,7 +115,7 @@ bot-rediscover: build ## Add the external domains of BOT_DIR's stored results to
 # Home page only, aggregates only. Work files go to TRANCO_DIR (outside the repository).
 TOP ?= 100
 TRANCO_ID ?= 46YVX
-TRANCO_DIR ?= /tmp/tranco
+TRANCO_DIR ?= data
 REGISTRY ?= registry.json
 DEPTH ?= 0
 # CHECKS=1 adds --checks (header, connection and mail review; up to two more GETs per site: robots.txt, security.txt).
