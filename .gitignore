@@ -32,3 +32,6 @@ owf.json
 /owf.db.bak-*
 /others-candidates.tsv
 /bare-bot*.tsv
+/public
+/test-bot.sh
+/.opencode/
