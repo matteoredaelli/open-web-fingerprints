@@ -522,4 +522,8 @@ from a pushed commit). Provenance is the file, the commit and the licence (GPL-3
   (`geolocation.onetrust.com`). The last four exist already under the same name and website, so the
   import opens a `same_domain` identity conflict for each: merging them is the reviewer's decision.
   Most are from memory and `basis` says so.
+- **Imported into `owf.db` (2026-12-27, revision `f9595bf`).** The 14 conflicts the import opened
+  were merged with a note: 10 category copies into the existing categories, and the four products
+  above into their existing records, which now also have `owf-curated` provenance. Merging is what
+  a reviewer is expected to do for a curated rule written for an existing product.
 - **Not run on real sites.** Live scans are only on sites the maintainer names.

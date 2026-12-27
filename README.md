@@ -6,8 +6,9 @@ Open registry and toolkit for cataloguing web technologies and infrastructure
 and the fingerprints used to identify them.
 
 Status: **early development**. The local pipeline works end to end for nine
-sources (Wappalyzer-format lists, Rapid7 Recog, nuclei, OpenTechalyzer, FingerprintHub,
-wafw00f, cdncheck, WhatWeb): import, diff, SQLite storage, JSON export. See
+upstream sources (Wappalyzer-format lists, Rapid7 Recog, nuclei, OpenTechalyzer, FingerprintHub,
+wafw00f, cdncheck, WhatWeb) and for the project's own rules (`curated/*.yaml`, source
+`owf-curated`): import, diff, SQLite storage, JSON export. See
 [AGENTS.md](AGENTS.md) for goals, architecture and roadmap.
 
 ## What it is
