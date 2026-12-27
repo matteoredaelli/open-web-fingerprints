@@ -515,4 +515,11 @@ from a pushed commit). Provenance is the file, the commit and the licence (GPL-3
   names the vendors publish and are marked so in `basis`. Not done: Brotli (the scanner's HTTP
   client decodes the response and may not keep `Content-Encoding`; the delivery check is the
   place for it) and Schema.org (a page feature, not a product).
+- **Second batch (2026-12-27):** third-party domains that sites requested (stats of the 2000-site
+  run and of a 100-site browser run) and that no rule of the registry mentions: Adobe AEM RUM
+  (`rum.hlx.page`, from the helix-rum-js README), Vidyard, and new rules for LivePerson
+  (`lpsnmedia.net`), ExoClick (`magsrv.com`), ADFOX (`yastatic.net/pcode/adfox`) and OneTrust
+  (`geolocation.onetrust.com`). The last four exist already under the same name and website, so the
+  import opens a `same_domain` identity conflict for each: merging them is the reviewer's decision.
+  Most are from memory and `basis` says so.
 - **Not run on real sites.** Live scans are only on sites the maintainer names.

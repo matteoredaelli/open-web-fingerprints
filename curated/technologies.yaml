@@ -148,3 +148,148 @@ technologies:
           - 'https://widget.surveymonkey.com/collect/website/js/tRaiETqnLgj758hTBazgd.js'
         nomatch:
           - 'https://www.surveymonkey.com/jsEmbed.aspx'
+
+  # Second batch: found by looking at the third-party domains that sites load
+  # (stats of a 100-site browser run, 2026-12-27) and that no rule of the
+  # registry mentions. LivePerson, ExoClick, ADFOX and OneTrust exist already,
+  # with other rules: the names below equal theirs so that the reviewer can merge.
+  - key: aem-rum
+    name: Adobe AEM RUM
+    website: https://github.com/adobe/helix-rum-js
+    description: Real user monitoring script of Adobe Experience Manager (helix-rum-js). Sites on Edge Delivery Services have it built in; other sites add it as a standalone script. It sends its measurements to rum.hlx.page.
+    categories: [RUM]
+    saas: true
+    rules:
+      - id: script-rum-standalone
+        observation: script_url
+        operator: regex
+        pattern: 'rum\.hlx\.page/\.rum/@adobe/helix-rum-js'
+        basis: 'README of github.com/adobe/helix-rum-js (read 2026-12-27): standalone script https://rum.hlx.page/.rum/@adobe/helix-rum-js@^2/dist/rum-standalone.js'
+        match:
+          - 'https://rum.hlx.page/.rum/@adobe/helix-rum-js@^2/dist/rum-standalone.js'
+        nomatch:
+          - 'https://example.com/scripts/rum.js'
+      - id: request-rum-hlx
+        observation: request_host
+        operator: regex
+        pattern: '^rum\.hlx\.page$'
+        basis: 'same README: the script sends pings with POST to rum.hlx.page; 19 of 1236 sites of a home-page run requested it as a third party (stats.json, 2026-12-23)'
+        match:
+          - 'rum.hlx.page'
+        nomatch:
+          - 'hlx.page'
+          - 'example.com'
+
+  - key: vidyard
+    name: Vidyard
+    website: https://www.vidyard.com
+    description: Video hosting and marketing platform. Videos are embedded from play.vidyard.com.
+    categories: [Video players]
+    saas: true
+    rules:
+      - id: script-play-embed
+        observation: script_url
+        operator: regex
+        pattern: '//play\.vidyard\.com/'
+        basis: "the vendor's embed code loads play.vidyard.com (embed/v4.js); from memory, not re-read, not checked on a live site. 4 of 85 sites of a browser run requested vidyard.com as a third party"
+        match:
+          - 'https://play.vidyard.com/embed/v4.js'
+        nomatch:
+          - 'https://example.com/vidyard.js'
+      - id: request-play
+        observation: request_host
+        operator: regex
+        pattern: '^(?:play|embed|cdn)\.vidyard\.com$'
+        basis: "same: hosts the embed code uses; from memory, not checked on a live site"
+        match:
+          - 'play.vidyard.com'
+        nomatch:
+          - 'notvidyard.com'
+
+  - key: liveperson
+    name: LivePerson
+    website: https://www.liveperson.com
+    description: Messaging and chat platform. Its tag loads from lpsnmedia.net hosts.
+    categories: [Live chat]
+    saas: true
+    rules:
+      - id: script-lpsnmedia
+        observation: script_url
+        operator: regex
+        pattern: '//[a-z0-9.-]*\.lpsnmedia\.net/'
+        basis: "the vendor's tag loads lpcdn.lpsnmedia.net (le_unified_window); from memory, not re-read, not checked on a live site. 3 of 85 sites of a browser run requested liveperson.net as a third party"
+        match:
+          - 'https://lpcdn.lpsnmedia.net/le_unified_window/v1/main.js'
+        nomatch:
+          - 'https://example.com/lpsnmedia.js'
+      - id: request-liveperson
+        observation: request_host
+        operator: regex
+        pattern: '(?:^|\.)(?:lpsnmedia|liveperson)\.net$'
+        basis: "hosts the tag and the chat window use (lpsnmedia.net, liveperson.net); from memory, not checked on a live site"
+        match:
+          - 'lpcdn.lpsnmedia.net'
+          - 'va.v.liveperson.net'
+        nomatch:
+          - 'liveperson.net.example.org'
+
+  - key: exoclick
+    name: ExoClick
+    website: https://www.exoclick.com
+    description: Advertising network. Its ad tag loads from magsrv.com hosts.
+    categories: [Advertising]
+    saas: true
+    rules:
+      - id: script-magsrv
+        observation: script_url
+        operator: regex
+        pattern: '//[a-z0-9.-]*\.?magsrv\.com/'
+        basis: "the ad tag loads a.magsrv.com/ad-provider.js; from memory, not re-read, not checked on a live site. 20 of 1236 sites of a home-page run requested magsrv.com as a third party (stats.json, 2026-12-23)"
+        match:
+          - 'https://a.magsrv.com/ad-provider.js'
+        nomatch:
+          - 'https://example.com/magsrv.js'
+
+  - key: adfox
+    name: ADFOX
+    website: https://adfox.yandex.ru
+    description: Yandex's ad server. Its loader comes from yastatic.net.
+    categories: [Advertising]
+    saas: true
+    rules:
+      - id: script-loader
+        observation: script_url
+        operator: regex
+        pattern: 'yastatic\.net/pcode/adfox/'
+        basis: "the loader is yastatic.net/pcode/adfox/loader.js; from memory, not re-read, not checked on a live site. 3 of 85 sites of a browser run requested adfox.ru as a third party"
+        match:
+          - 'https://yastatic.net/pcode/adfox/loader.js'
+        nomatch:
+          - 'https://yastatic.net/s3/home/loader.js'
+      - id: request-adfox
+        observation: request_host
+        operator: regex
+        pattern: '(?:^|\.)adfox\.ru$'
+        basis: "ad requests go to ads.adfox.ru; from memory, not checked on a live site"
+        match:
+          - 'ads.adfox.ru'
+        nomatch:
+          - 'adfox.ru.example.org'
+
+  - key: onetrust
+    name: OneTrust
+    website: https://www.onetrust.com
+    description: Consent management and privacy platform.
+    categories: [Cookie compliance]
+    saas: true
+    rules:
+      - id: request-geolocation
+        observation: request_host
+        operator: regex
+        pattern: '^geolocation\.onetrust\.com$'
+        basis: "the consent banner asks geolocation.onetrust.com/cookieconsentpub/v1/geo/location for the visitor's country; from memory, not re-read, not checked on a live site. 19 of 1236 sites of a home-page run requested onetrust.com as a third party (stats.json, 2026-12-23)"
+        match:
+          - 'geolocation.onetrust.com'
+        nomatch:
+          - 'onetrust.com'
+          - 'example.com'
