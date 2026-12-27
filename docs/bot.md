@@ -125,8 +125,9 @@ Because the hash includes the linked domains, a site that changes its links ofte
 "changed" more than it is. Not measured.
 
 **Failures.** The retry waits `retry`, doubled at each failure in a row, up to `revisit_max`:
-a DNS failure 7 days, `robots` (disallowed) as long as `revisit`, `robots_unavailable` and
-`backoff` one hour, other failures one day. After `bot.dns_failures` DNS failures in a row (3; 0 never) the domain is
+a DNS failure 7 days, `robots` (disallowed) as long as `revisit`, `backoff` one hour, `robots_unavailable` (the server answered 5xx or 429, or the cause is unknown) one hour,
+`robots_unavailable_<cause>` (`timeout`, `tls_certificate`, `connection_refused`...) one day, a robots.txt that
+cannot be read because the name does not resolve counts as `dns`, other failures one day. After `bot.dns_failures` DNS failures in a row (3; 0 never) the domain is
 `blocked` for good with list `dns`; any other failure in between resets the count. `bot unblock` lifts that
 block and resets the counter.
 

@@ -358,3 +358,26 @@ func TestRediscoverAddsWhatARunLeftOut(t *testing.T) {
 		t.Errorf("second run %+v", sum)
 	}
 }
+
+func TestClassifyRobotsByCause(t *testing.T) {
+	wrap := func(msg string) error {
+		return fmt.Errorf("%w: %w", ErrRobotsUnavailable, errors.New(msg))
+	}
+	for _, c := range []struct {
+		err   error
+		class string
+		retry time.Duration
+	}{
+		{wrap("dial tcp: lookup x.example: no such host"), "dns", 7 * 24 * time.Hour},
+		{wrap("status 503"), "robots_unavailable", time.Hour},
+		{wrap("context deadline exceeded"), "robots_unavailable_timeout", 24 * time.Hour},
+		{wrap("tls: failed to verify certificate"), "robots_unavailable_tls_certificate", 24 * time.Hour},
+		{wrap("connection refused"), "robots_unavailable_connection_refused", 24 * time.Hour},
+		{ErrRobotsUnavailable, "robots_unavailable", time.Hour},
+	} {
+		class, retry := classify(c.err, 0)
+		if class != c.class || retry != c.retry {
+			t.Errorf("%v: got %q %s, want %q %s", c.err, class, retry, c.class, c.retry)
+		}
+	}
+}

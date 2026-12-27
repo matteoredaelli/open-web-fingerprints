@@ -399,7 +399,7 @@ func classify(err error, revisit time.Duration) (string, time.Duration) {
 	case errors.Is(err, ErrRobots):
 		return "robots", revisit
 	case errors.Is(err, ErrRobotsUnavailable):
-		return "robots_unavailable", time.Hour
+		return classifyRobots(err)
 	case errors.Is(err, ErrBackoff):
 		return "backoff", time.Hour
 	case errors.Is(err, fetch.ErrBlockedAddress):
@@ -413,6 +413,21 @@ func classify(err error, revisit time.Duration) (string, time.Duration) {
 		return "other", 24 * time.Hour // the message may hold data: it is not kept
 	}
 	return strings.NewReplacer(": ", "_", " ", "_").Replace(reason), 24 * time.Hour
+}
+
+// classifyRobots names a failure to read robots.txt by its cause, so that a dead domain is not
+// retried every hour as if the server were only busy. A server answer (5xx, 429) and an unknown
+// cause keep "robots_unavailable" and an hour; a DNS failure is "dns" (7 days); another network
+// failure is "robots_unavailable_<cause>" and a day.
+func classifyRobots(err error) (string, time.Duration) {
+	reason := batch.Reason(err)
+	switch {
+	case strings.HasPrefix(reason, "dns: no such host"):
+		return "dns", 7 * 24 * time.Hour
+	case strings.HasPrefix(reason, "other:"), strings.Contains(err.Error(), "status "):
+		return "robots_unavailable", time.Hour
+	}
+	return "robots_unavailable_" + strings.NewReplacer(": ", "_", " ", "_").Replace(reason), 24 * time.Hour
 }
 
 // Hash is a fingerprint of what a scan found that matters: technologies with versions and

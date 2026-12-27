@@ -23,3 +23,12 @@ coverage.out
 # personal working notes
 /TODO.md
 owf.json
+
+# local crawl and batch data, generated site (per-site pages come from an unreviewed export), backups, working lists
+/data/
+/bot.db-shm
+/bot.db-wal
+/public/
+/owf.db.bak-*
+/others-candidates.tsv
+/bare-bot*.tsv
