@@ -487,3 +487,32 @@ ProjectDiscovery from provider-published lists, ASNs and static ranges
   itself, not on the hosts of its resources. No test evidence yet.
 - **Fixture.** An excerpt: `common` in full, two ranges per provider in the other groups
   (`testdata/README.md`).
+
+## Curated rules (written by the project, `owf-curated`)
+
+Rules for technologies the imported sources lack. They live in `curated/*.yaml`, are read by
+`internal/extractor/curated`, and are imported like any source:
+`owf import owf-curated --snapshot . --revision $(git rev-parse HEAD)` (or `owf source refresh`
+from a pushed commit). Provenance is the file, the commit and the licence (GPL-3.0-or-later).
+
+- **Format.** `technologies[]` with `key`, `name`, `categories` (names), optional `website`,
+  `description`, `saas`, `cpe`; each has `rules[]` with `id`, `observation`, `target`, `operator`,
+  `pattern`, optional `group`, `version_extract`, and two required fields: `basis` (where the rule
+  comes from, honestly: a page that was read, or "vendor-published names, not checked on a live
+  site") and, for a regex rule, `match` and `nomatch` examples.
+- **The extractor is strict.** An unknown field, a regex RE2 cannot compile, a missing basis, a
+  regex rule without a positive and a negative example, or an example that does not behave as
+  written is an error. The examples are not test evidence for `health`: they are the author's own
+  samples. `health` stays `unknown` until a case runs through `owf fingerprint test`.
+- **No confidence** is set: the registry's default applies.
+- **Before adding a rule, look at the registry by pattern, not only by name.** A first list of
+  "missing" technologies (2026-12-27) was mostly names under another spelling (Google Font API,
+  Mouse Flow, theTradeDesk, an Azure DNS rule inside Azure). Search patterns (`azure-dns`,
+  `mouseflow`) in `registry.json` first.
+- **First batch (2026-12-27):** Bing Maps, Akamai Edge DNS, UltraDNS, Namecheap DNS, Mimecast,
+  SurveyMonkey: 6 technologies, 9 rules, 5 category candidates for the reviewer (the same
+  situation as cdncheck). Only Bing Maps was checked against a vendor page; the others use the
+  names the vendors publish and are marked so in `basis`. Not done: Brotli (the scanner's HTTP
+  client decodes the response and may not keep `Content-Encoding`; the delivery check is the
+  place for it) and Schema.org (a page feature, not a product).
+- **Not run on real sites.** Live scans are only on sites the maintainer names.

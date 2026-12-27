@@ -80,6 +80,7 @@ internal/extractor          Extractor contract, registry, contract tests
   wafw00f/                                             Python plugins read as data; no attack response
   cdncheck/                                            CNAME domains of CDN/WAF providers (`common` group only; IP ranges not read)
   fingerprinthub/                                      nuclei reading with its own root (nuclei.NewFor)
+  curated/                                             the project's own rules (`curated/*.yaml`): strict, every regex rule has a match and a nomatch example and a `basis`
 internal/vuln               advisories (CVE) from the user's NVD/KEV files, keyed by CPE vendor:product, matched by version; `owf vuln build`; a dataset apart from the registry (`docs/vulnerabilities.md`)
 internal/lifecycle          support dates (endoflife.date) linked to technologies; `owf lifecycle build`; a dataset apart from the registry (`docs/lifecycle.md`)
 internal/normalizer         extraction -> domain (IDs, slugs, vendors, defaults)
@@ -148,6 +149,7 @@ are not exported.
 | `enablesecurity-wafw00f` | wafw00f | Python read as data; WAFs and CDNs; header and cookie rules on the normal response only (attack-payload checks skipped) |
 | `projectdiscovery-cdncheck` | cdncheck | MIT; `common` domains as `dns_record` CNAME rules; ambiguous domains skipped |
 | `urbanadventurer-whatweb` | whatweb | Ruby `matches` lists read as data (no Ruby run); `:url` clauses are probes |
+| `owf-curated` | curated | rules the project writes (`curated/*.yaml`, GPL-3.0-or-later); import with `--snapshot .`; `unreviewed` like the rest |
 
 More sources are planned in `docs/sources-plan.md` (order, licences, what to measure
 first; Inoue is excluded: proprietary). Adding a source: extractor package with real fixtures from a pinned revision
@@ -185,7 +187,7 @@ with `git` (sparse, pinned by SHA) and imports it; `--dry-run` first.
 The maintainer keeps the current to-do list, local state and working preferences in `TODO.md`
 (local, not versioned; read it first if it exists).
 
-Done: model and schema, nine importers (cdncheck included), pinned fetch, reconciliation and merges,
+Done: model and schema, ten importers (cdncheck and the project's own `curated` included), pinned fetch, reconciliation and merges,
 vendors from CPE, offline matcher and validation harness (case files and
 upstream examples, with the origin of each piece of evidence), redistribution
 guard, the lifecycle dataset, and in the scanner: lifecycle and patch lag, third parties, page facts,

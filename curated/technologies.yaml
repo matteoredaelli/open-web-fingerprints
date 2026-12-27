@@ -1,0 +1,150 @@
+# Rules written by the project, not imported from another source. Format and
+# rules of this file: internal/extractor/curated and docs/sources.md.
+#
+# Every regex rule carries examples (`match`, `nomatch`); the extractor refuses
+# a file where an example does not behave as written. `basis` says where the
+# rule comes from: a vendor page that was read, or the vendor's published names
+# (not checked on a live site). No rule here has been run against real sites.
+technologies:
+  - key: bing-maps
+    name: Bing Maps
+    website: https://www.bing.com/maps
+    description: Microsoft's web mapping service, loaded with the Bing Maps V8 web control.
+    categories: [Maps]
+    saas: true
+    rules:
+      - id: script-mapcontrol
+        observation: script_url
+        operator: regex
+        pattern: '(?:www\.bing\.com/api/maps|sdk\.virtualearth\.net|ecn\.dev\.virtualearth\.net)/mapcontrol'
+        basis: 'Microsoft Learn, "Creating a Basic Map Control" (Bing Maps V8): www.bing.com/api/maps/mapcontrol, and sdk.virtualearth.net for the cookie-less endpoint; ecn.dev.virtualearth.net is the older V7 host (not re-read)'
+        match:
+          - 'https://www.bing.com/api/maps/mapcontrol?callback=GetMap&key=abc'
+          - 'https://sdk.virtualearth.net/mapcontrol/mapcontrol.ashx?v=7.0'
+        nomatch:
+          - 'https://www.bing.com/maps?q=milan'
+          - 'https://example.com/mapcontrol.js'
+      - id: js-microsoft-maps
+        observation: js_global
+        target: Microsoft.Maps
+        operator: exists
+        basis: 'Microsoft Learn, "Creating a Basic Map Control": new Microsoft.Maps.Map(...)'
+
+  - key: akamai-edge-dns
+    name: Akamai Edge DNS
+    website: https://www.akamai.com/products/edge-dns
+    description: Akamai's authoritative DNS service. Its name servers are named like a1-23.akam.net.
+    categories: [Hosting]
+    saas: true
+    rules:
+      - id: ns-akam-net
+        observation: dns_record
+        target: NS
+        operator: regex
+        pattern: '(?:^|\.)akam\.net\.?$'
+        basis: "name servers the vendor publishes for its zones (a1-12.akam.net, ns1-34.akam.net); not checked on a live site"
+        match:
+          - 'a1-12.akam.net'
+          - 'ns1-34.akam.net.'
+        nomatch:
+          - 'ns1.example.com'
+          - 'akam.net.example.org'
+
+  - key: ultradns
+    name: UltraDNS
+    website: https://vercara.com/authoritative-dns
+    description: Authoritative DNS service of Vercara (formerly Neustar). Its name servers are named like udns1.ultradns.net.
+    categories: [Hosting]
+    saas: true
+    rules:
+      - id: ns-ultradns
+        observation: dns_record
+        target: NS
+        operator: regex
+        pattern: '(?:^|\.)ultradns\.(?:net|org|biz|info|com|co\.uk)\.?$'
+        basis: "name servers the vendor publishes (udns1.ultradns.net, udns3.ultradns.org, udns4.ultradns.biz, udns5.ultradns.info, udns6.ultradns.co.uk); not checked on a live site"
+        match:
+          - 'udns1.ultradns.net'
+          - 'udns6.ultradns.co.uk.'
+        nomatch:
+          - 'ns1.example.com'
+          - 'ultradns.example.org'
+
+  - key: namecheap-dns
+    name: Namecheap DNS
+    website: https://www.namecheap.com/domains/freedns/
+    description: Namecheap's default name servers (BasicDNS and PremiumDNS), named like dns1.registrar-servers.com.
+    categories: [Hosting]
+    saas: true
+    rules:
+      - id: ns-registrar-servers
+        observation: dns_record
+        target: NS
+        operator: regex
+        pattern: '(?:^|\.)registrar-servers\.com\.?$'
+        basis: "name servers Namecheap gives to domains that use its DNS (dns1.registrar-servers.com, dns2.registrar-servers.com); not checked on a live site"
+        match:
+          - 'dns1.registrar-servers.com'
+          - 'dns2.registrar-servers.com.'
+        nomatch:
+          - 'ns1.example.com'
+          - 'registrar-servers.com.example.org'
+
+  - key: mimecast
+    name: Mimecast
+    website: https://www.mimecast.com
+    description: Email security gateway. A domain that uses it routes its mail through Mimecast servers, which show in its MX and SPF records.
+    categories: [Email, Security]
+    saas: true
+    rules:
+      - id: mx-mimecast
+        observation: dns_record
+        target: MX
+        operator: regex
+        pattern: '(?:^|\.)mimecast(?:-offshore)?\.com\.?$'
+        basis: "MX hosts the vendor publishes per region (eu-smtp-inbound-1.mimecast.com, us-smtp-inbound-1.mimecast.com); the -offshore.com form is from memory; not checked on a live site"
+        match:
+          - 'eu-smtp-inbound-1.mimecast.com'
+          - 'us-smtp-inbound-2.mimecast.com.'
+          - 'smtp-inbound-1.mimecast-offshore.com'
+        nomatch:
+          - 'mail.example.com'
+          - 'mimecast.com.example.org'
+      - id: txt-spf-mimecast
+        observation: dns_record
+        target: TXT
+        operator: regex
+        pattern: 'include:(?:[a-z]{2,4}\.)?_netblocks\.mimecast\.com'
+        basis: "SPF include the vendor publishes (include:eu._netblocks.mimecast.com); not checked on a live site"
+        match:
+          - 'v=spf1 include:eu._netblocks.mimecast.com ~all'
+          - 'v=spf1 include:_netblocks.mimecast.com -all'
+        nomatch:
+          - 'v=spf1 include:_spf.google.com ~all'
+
+  - key: surveymonkey
+    name: SurveyMonkey
+    website: https://www.surveymonkey.com
+    description: Online survey service. A site embeds a survey with a script or a website widget loaded from surveymonkey.com.
+    categories: [Surveys]
+    saas: true
+    rules:
+      - id: script-jsembed
+        observation: script_url
+        operator: regex
+        pattern: 'surveymonkey\.com/jsEmbed\.aspx'
+        basis: "the vendor's JavaScript embed code loads www.surveymonkey.com/jsEmbed.aspx; not re-read, not checked on a live site"
+        match:
+          - 'https://www.surveymonkey.com/jsEmbed.aspx?sm=abc123'
+        nomatch:
+          - 'https://www.surveymonkey.com/r/ABC123'
+          - 'https://example.com/jsEmbed.aspx'
+      - id: script-widget
+        observation: script_url
+        operator: regex
+        pattern: '//widget\.surveymonkey\.com/'
+        basis: "the website feedback widget is served from widget.surveymonkey.com; from memory, not re-read, not checked on a live site"
+        match:
+          - 'https://widget.surveymonkey.com/collect/website/js/tRaiETqnLgj758hTBazgd.js'
+        nomatch:
+          - 'https://www.surveymonkey.com/jsEmbed.aspx'

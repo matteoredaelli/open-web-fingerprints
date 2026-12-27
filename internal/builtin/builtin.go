@@ -12,6 +12,7 @@ import (
 	"github.com/matteoredaelli/open-web-fingerprints/internal/domain"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/extractor"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/extractor/cdncheck"
+	"github.com/matteoredaelli/open-web-fingerprints/internal/extractor/curated"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/extractor/fingerprinthub"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/extractor/nuclei"
 	"github.com/matteoredaelli/open-web-fingerprints/internal/extractor/opentechalyzer"
@@ -136,6 +137,16 @@ func Sources() []Entry {
 		IncludeFile: func(p string) bool {
 			return strings.HasPrefix(p, fingerprinthub.Root+"/") && strings.HasSuffix(p, ".yaml")
 		},
+	}, {
+		Source: domain.Source{
+			Slug: "owf-curated", Name: "Open Web Fingerprints curated rules",
+			URL:         "https://github.com/matteoredaelli/open-web-fingerprints",
+			License:     "GPL-3.0-or-later",
+			ExtractorID: curated.ID, Redistributable: "unreviewed",
+			Notes: "Rules written by this project (curated/*.yaml), for technologies the other sources lack. Each regex rule carries a positive and a negative example that the extractor checks; each says in `basis` where it comes from. The licence is the project's own, but the maintainer records the redistribution decision like for any source (owf source review). No rule has been run against real sites (docs/sources.md).",
+		},
+		Branch: "main", SparsePaths: []string{curated.Root},
+		IncludeFile: curated.IsRuleFile,
 	}}
 	sort.Slice(out, func(i, j int) bool { return out[i].Source.Slug < out[j].Source.Slug })
 	return out
@@ -154,7 +165,7 @@ func Find(slug string) (Entry, bool) {
 // Extractors returns a registry with every built-in extractor.
 func Extractors() *extractor.Registry {
 	r := extractor.NewRegistry()
-	for _, e := range []extractor.Extractor{wappalyzer.New(), recog.New(), nuclei.New(), fingerprinthub.New(), opentechalyzer.New(), wafw00f.New(), whatweb.New(), cdncheck.New()} {
+	for _, e := range []extractor.Extractor{wappalyzer.New(), recog.New(), nuclei.New(), fingerprinthub.New(), opentechalyzer.New(), wafw00f.New(), whatweb.New(), cdncheck.New(), curated.New()} {
 		if err := r.Register(e); err != nil {
 			panic(err) // static registration cannot collide
 		}
