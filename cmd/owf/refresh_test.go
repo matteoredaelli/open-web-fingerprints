@@ -165,6 +165,13 @@ func TestRefreshErrors(t *testing.T) {
 
 func TestRefreshAll(t *testing.T) {
 	_, entries := localUpstream(t)
+	// Only the local upstream is fetched: the other sources lose their URL,
+	// which --all skips, so the test never touches the network.
+	for i := range entries {
+		if entries[i].Source.Slug != "enthec-webappanalyzer" {
+			entries[i].Source.URL = ""
+		}
+	}
 	o := &options{entries: entries, git: &fetch.Git{AllowLocal: true}}
 	db := filepath.Join(t.TempDir(), "owf.db")
 	if _, err := runWith(t, o, db, "init"); err != nil {
