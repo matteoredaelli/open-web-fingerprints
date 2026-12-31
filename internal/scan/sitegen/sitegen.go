@@ -116,6 +116,19 @@ type tech struct {
 	versions map[string]int
 }
 
+// roleCategories groups the registry's detailed categories into a small set of
+// browsing views. It is an editorial navigation aid; the registry categories
+// remain the source of truth and are still shown on every technology page.
+var roleCategories = map[string][]string{
+	"Application platforms": {"CMS", "Ecommerce", "Ecommerce app", "Page builders", "Platform", "BAAS", "PAAS", "IAAS", "Hosting", "Static site generator", "Wikis", "Blogs", "Forums", "Message boards", "LMS", "Documentation"},
+	"Frontend":              {"JavaScript frameworks", "JavaScript libraries", "JavaScript graphics", "UI frameworks", "Web frameworks", "Mobile frameworks", "Editors", "Rich text editors", "Font scripts"},
+	"Infrastructure":        {"CDN", "Caching", "Hosting panels", "Load balancers", "Operating systems", "Reverse proxies", "Runtime", "Web servers", "Web server extensions", "Performance"},
+	"Data and measurement":  {"Analytics", "APM", "Customer data platform", "Error tracking", "RUM", "Tag managers", "Segmentation", "Feature management"},
+	"Commerce and business": {"Advertising", "Affiliate programs", "Buy now pay later", "Cart abandonment", "CRM", "Email", "Marketing automation", "Payment processors", "Reservations", "Shipping carriers", "Subscription"},
+	"Content and media":     {"Digital asset management", "Media", "Photo galleries", "Video players", "Livestreaming", "Search engines", "SEO", "Translation"},
+	"Security and trust":    {"Authentication", "Security", "SSL/TLS certificate authorities", "Cookie compliance", "Browser fingerprinting"},
+}
+
 type builder struct {
 	dir      string
 	opt      Options
@@ -180,7 +193,7 @@ func prepare(dir string) error {
 	if _, err := os.Stat(filepath.Join(dir, marker)); err != nil {
 		return fmt.Errorf("sitegen: %s is not empty and was not made by `owfscan site build` (no %s file): use an empty directory", dir, marker)
 	}
-	for _, name := range []string{"sites", "technologies", "categories", "providers", "tld", "index.html", "stats.html", "method.html"} {
+	for _, name := range []string{"sites", "technologies", "categories", "roles", "providers", "tld", "index.html", "stats.html", "method.html"} {
 		if err := os.RemoveAll(filepath.Join(dir, name)); err != nil {
 			return err
 		}
@@ -367,6 +380,7 @@ func (b *builder) navLinks(base string) []cell {
 		{Text: "Sites", Href: base + "sites/index.html"},
 		{Text: "Technologies", Href: base + "technologies/index.html"},
 		{Text: "Categories", Href: base + "categories/index.html"},
+		{Text: "Technology roles", Href: base + "roles/index.html"},
 		{Text: "Providers", Href: base + "providers/index.html"},
 		{Text: "Domains (TLD)", Href: base + "tld/index.html"},
 		{Text: "Statistics", Href: base + "stats.html"},
@@ -443,13 +457,79 @@ func (b *builder) writeAll() error {
 		b.catDirs[c] = uniq(cu, safeName(c))
 	}
 
-	steps := []func(listed []*tech) error{b.writeTechnologies, b.writeCategories, b.writeProviders, b.writeSites, b.writeTLDs, b.writeStats, b.writeMethod, b.writeIndex}
+	steps := []func(listed []*tech) error{b.writeTechnologies, b.writeCategories, b.writeRoles, b.writeProviders, b.writeSites, b.writeTLDs, b.writeStats, b.writeMethod, b.writeIndex}
 	for _, f := range steps {
 		if err := f(listed); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// writeRoles adds a compact, explicitly mapped view over the registry's
+// categories. A technology can appear in more than one role, just as it can
+// appear in more than one category. Unmapped categories are kept under Other.
+func (b *builder) writeRoles(_ []*tech) error {
+	categoriesByRole := map[string]map[string]bool{}
+	for role, categories := range roleCategories {
+		categoriesByRole[role] = map[string]bool{}
+		for _, category := range categories {
+			categoriesByRole[role][strings.ToLower(category)] = true
+		}
+	}
+	byRole := map[string][]*tech{}
+	siteSets := map[string]map[int]bool{}
+	for _, t := range b.techs {
+		if t.dir == "" {
+			continue
+		}
+		matched := map[string]bool{}
+		for _, category := range t.cats {
+			for role, categories := range categoriesByRole {
+				if categories[strings.ToLower(category)] {
+					matched[role] = true
+				}
+			}
+		}
+		if len(matched) == 0 {
+			matched["Other"] = true
+		}
+		for role := range matched {
+			byRole[role] = append(byRole[role], t)
+			if siteSets[role] == nil {
+				siteSets[role] = map[int]bool{}
+			}
+			for _, site := range t.sites {
+				siteSets[role][site] = true
+			}
+		}
+	}
+	roles := make([]string, 0, len(byRole))
+	for role := range byRole {
+		roles = append(roles, role)
+	}
+	sort.Strings(roles)
+	p := b.newPage("roles/index.html", "Technology roles", "Directory")
+	p.Lead = "A compact browsing view built from the registry categories. Technologies may appear in more than one role; counts are distinct within each role."
+	sec := section{Title: "Roles", Heads: []string{"Role", "Categories represented", "Technologies", "Sites"}}
+	for _, role := range roles {
+		cats := map[string]bool{}
+		for _, t := range byRole[role] {
+			for _, c := range t.cats {
+				if role == "Other" || categoriesByRole[role][strings.ToLower(c)] {
+					cats[c] = true
+				}
+			}
+		}
+		catNames := make([]string, 0, len(cats))
+		for c := range cats {
+			catNames = append(catNames, c)
+		}
+		sort.Strings(catNames)
+		sec.Rows = append(sec.Rows, []cell{{Text: role}, {Text: strings.Join(catNames, ", ")}, num(len(byRole[role])), num(len(siteSets[role]))})
+	}
+	p.Sections = append(p.Sections, sec)
+	return b.emit("roles/index.html", p)
 }
 
 // siteRows are the rows of a list of sites.

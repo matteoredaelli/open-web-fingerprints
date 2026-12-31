@@ -88,7 +88,7 @@ func TestBuildPagesAndNavigation(t *testing.T) {
 	for _, rel := range []string{
 		"index.html", "stats.html", "method.html", "sites/index.html", "sites/0-9/index.html", "sites/a/index.html",
 		"sites/0-9/1site.example.html", "sites/b/beta.co.uk.html", "technologies/index.html", "technologies/nginx/index.html",
-		"technologies/az/n/index.html", "categories/index.html", "categories/web-servers/index.html", "tld/index.html", "tld/uk/index.html", marker,
+		"technologies/az/n/index.html", "categories/index.html", "categories/web-servers/index.html", "roles/index.html", "tld/index.html", "tld/uk/index.html", marker,
 	} {
 		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err != nil {
 			t.Errorf("missing %s", rel)
@@ -109,6 +109,10 @@ func TestBuildPagesAndNavigation(t *testing.T) {
 	}
 	if !strings.Contains(read(t, dir, "index.html"), "internal use only") {
 		t.Errorf("the notice is not on the home page")
+	}
+	roles := read(t, dir, "roles/index.html")
+	if !strings.Contains(roles, "Application platforms") || !strings.Contains(roles, "Infrastructure") || !strings.Contains(roles, "Web servers") || !strings.Contains(roles, "CMS") {
+		t.Errorf("role directory is missing mapped groups or categories")
 	}
 }
 

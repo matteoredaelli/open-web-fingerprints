@@ -100,7 +100,7 @@ BOT_DISCOVER_ALL ?= 1
 bot-status: build ## Build bot site
 	bin/owfscan bot status
 bot-site: build ## Build bot site
-	bin/owfscan site build --bot $(BOT_DIR)/bot.db -o public --sites
+	bin/owfscan site build --bot $(BOT_DIR)/bot.db -o public
 bot-run: build ## Crawl the top BOT_TOP of BOT_SEED into BOT_DIR (make filters first)
 	bin/owfscan bot run --db $(BOT_DIR)/bot.db --registry $(REGISTRY) --depth $(BOT_DEPTH) --budget $(BOT_BUDGET) $(if $(BOT_DISCOVER_ALL),--discover-all) --quiet
 	bin/owfscan bot status --db $(BOT_DIR)/bot.db

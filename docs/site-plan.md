@@ -7,6 +7,12 @@ outside this repository, as a consumer of scan results (and later of `owfscan ba
 > **Built.** `owfscan site build` (see `docs/owfscan.md`) is the first generator: plain HTML from
 > `bot.db` or a batch, with stats, technologies, categories, sites by letter and TLD, and, with
 > `--sites`, one report per site. The Hugo plan below stays the option for a richer public site.
+> It also has a **Technology roles** directory: a small, explicit mapping of detailed registry
+> categories into application platforms, frontend, infrastructure, data and measurement, commerce
+> and business, content and media, and security and trust. A technology can appear in more than
+> one role; sites are deduplicated within each role. Categories remain visible as the source
+> classification, and unmapped categories stay browsable under “Other”. This is navigation, not a
+> claim that co-detected technologies form a stack or depend on one another.
 
 ## What it shows
 
